@@ -958,7 +958,11 @@ const defaultSyncTimeoutMS = 60000
 
 // syncTimedOut is one peer's half of the drain's timeout branch: is this peer's
 // game data late? The deadline is the peer's override or the 60 s default and the
-// clock starts at the peer's last upload.
+// clock starts at max(lastSync, firstUploadOfTheSession), falling back to
+// LastSeen when the slot has no sync stamp. The first upload can be game data or
+// a checksum with a complete entry; it need not be the start of the match.
+// This mitigates the first-upload/all-peers gate divergence from the original;
+// see docs/INTENTIONAL-DIVERGENCES.md section 3.1.
 //
 // Only a drained queue can be late, so a peer still holding a backlog is spared
 // whatever the elapsed time is. The peer is passed in because the drain's walk
@@ -967,7 +971,7 @@ func (s *Session) syncTimedOut(p *Peer, now time.Time) bool {
 	if p == nil {
 		return false
 	}
-	empty, last, ok := s.Ack.SyncState(p.ID)
+	empty, last, ok, startedAt := s.Ack.SyncState(p.ID)
 	if !empty {
 		return false
 	}
@@ -976,9 +980,13 @@ func (s *Session) syncTimedOut(p *Peer, now time.Time) bool {
 		timeout = defaultSyncTimeoutMS * time.Millisecond
 	}
 	if !ok {
-		// Nothing queued yet: measure from when the peer joined, so a peer
-		// that never sends anything is eventually reaped.
 		last = p.LastSeen
+	}
+	if last.Before(startedAt) {
+		// Give every peer a full timeout after the ack stream starts. A
+		// checksum in the lobby can itself start that stream. DropPeer keeps
+		// lastSync, so this also clamps a reused slot's older stamp.
+		last = startedAt
 	}
 	return now.Sub(last) > timeout
 }

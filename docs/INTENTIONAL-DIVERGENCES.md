@@ -195,6 +195,40 @@ their commit, live in `SESSION-JOURNAL.md §16.3` and in the history of `src_go`
 - **Evidence**: `sub_1400E2590:224-231` (the gate), `:250-258` (the creation that is
   skipped), `:42-44` (the `peer+89` that sets it to 1 in `E2E00`). `SESSION-JOURNAL.md §32.4` point 2.
 
+#### Sync-timeout mitigation for the first-upload gate (issue #1)
+
+- **What diverges**: once the ack stream starts, a participating peer with an
+  empty game-data queue is timed out only when
+  `now > max(lastSync, firstUploadOfTheSession) + timeout`. If the slot has never
+  uploaded, `LastSeen` supplies `lastSync`; the timeout is the peer's override or
+  the unchanged 60 s default. `DropPeer` retains `lastSync`, so the clamp also
+  applies to a reused slot whose retained stamp predates the session's start.
+- **Reason**: starting on the first upload marks all current peers as
+  participating, including peers that have waited in the lobby for longer than
+  their timeout. Without the clamp, the first ack tick can immediately schedule
+  those peers to close. [Issue #1](https://github.com/luskaner/ageBattleServer/issues/1)
+  reports this match-start failure; the clamp gives all peers a full timeout
+  window after the ack stream starts without implementing the all-peers gate.
+- **Evidence and scope**: `TestSessionSyncTimeoutAfterLongLobby` uses eight peers
+  whose `LastSeen` is 190 s old and only one first `0x09` game-data upload. The
+  first `PopAckTick()` + `Tick()` schedules no closes; silent peers time out
+  after 61 s, while a peer with a later upload receives its own full window.
+  `TestSessionSyncTimeoutClampsRetainedSlotStamp` covers a reused slot's stamp.
+- **This is not the original's rule**: `sub_1400E2590:226` skips store creation
+  and the drain until every peer has `peer+89 != 0`; `sub_1400E2E00:42-43` sets
+  that flag and the peer's sync stamp on game-data upload. The original's
+  participating peers therefore already have a current sync stamp. The Go
+  implementation still starts with the first upload and only mitigates the
+  resulting premature timeout; it does not implement the original's gate.
+- **Checksum limitation**: `firstUploadOfTheSession` is the upload that starts
+  the ack stream: game data **or a checksum containing a complete entry**.
+  A lobby `0x17` can start the stream before any `0x09`; the clock is not reset
+  when game data later arrives. This patch does not protect a lobby that remains
+  idle beyond that checksum-started window. `TestSessionSyncTimeoutChecksumStartsWindow`
+  pins this boundary. Empty checksum uploads refresh `lastSync` but do not start
+  the stream. The committed captures have no pre-match `0x17`; the first is
+  30–50 s after the first `0x09`, as noted in PR #2's review.
+
 ### 3.2 `peer+90` in `E2E00:35`: a peer that joins late has no mark
 
 - **What diverges**: `if (v4 != 0 && (*(_BYTE *)(a1 + 2141) == 0 || *(_BYTE *)(v4 + 90) != 0))`
