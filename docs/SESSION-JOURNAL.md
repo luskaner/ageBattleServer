@@ -3767,7 +3767,7 @@ Verdict per row: **matches**, **differs**, **we do not read it**, **UNKNOWN**.
 | +88 | `*(WORD *) = 0` (:37) | **one byte, and it has readings.** It is written by `EB5F0:469` and `:490` with the literal 1, in the two branches nested under "the secret already found a peer". It is read by `DE050:136`, which is the **dispatcher's gate** (`if (conn+88 == 0) { if (the type != 21) return 0; }`, that is, a connection without a LobbyConnect could only send a LobbyConnect) and by `EB1E0:33`, which uses it as a slot index: `session[24 + 8*conn+88]` | nothing | **UNKNOWN** which connections come to be 1, and **differs**: we have neither the byte nor the gate. See 32.8 |
 | **+89** | `*(BYTE *) = 0` (:37) | "this peer has uploaded a `0xFE` at least once": set by E2E00:42 and read **only** by E2590:226 | nothing | **differs, we do not read it**, and it is a branch: 32.4 |
 | **+90** | `*(BYTE *) = 0` (:38) | "it is in the started match". Set by E2590:232 (for all, on store creation), cleared by E47D0:31, and read by E2E00:35, E34F0:89, E4940:76/85/130, E47D0:80, E52D0:178 | `Peer.Participating` | **we did not have it before**; 32.2 |
-| +96 | `= 0` (:39) | the time of the last sync, E2E00:43 | `AckState.lastSync` | matches |
+| +96 | `= 0` (:39) | the time of the last sync, E2E00:43 and E3410:52 | `AckState.lastSync` | matches |
 | +104 | `= 0` (:40) | **the peer's accepted sync messages**: `++` at `E2E00:202` (one per `0xFE` message, including those dropped for a full queue, and without counting if the peer does not exist or if `E2E00:35`'s gate rejects it). Its only reader is `EB5F0:341`, which puts it into the returned LobbyConnect's `dataReceivedCount` | `Peer.syncMessagesAccepted` + `Session.NoteSyncMessageFrom` | **matches, modelled** (commit `a6eb4d6`), with the limitation written in the code: no committed capture has a reconnection |
 | +112 | `= 0` (:41) | the last activity, D8E10:164 | `lastSeen` | matches |
 | +120 | `= 0` and `*(BYTE *)(a1 + 120) = 0` (:16-17) | **the close-reason string**, and the 32's row that said "+136,+144" describes this SAME object's queue. The constructor sets `+120` (the 16 bytes of the SSO buffer), `+136` (the size, to 0) and `+144` (the capacity, to 15): it is a 32-byte `std::string` based at +120. Both schedulers write there: `D4860:24` and `D48D0:22`, `sub_140081470((void **)(a1 + 120), reason, len)` | `Peer.closeReason` | **matches in role**, with the correction of the +136,+144 row |
@@ -4488,10 +4488,11 @@ because the package that marks the clock is `internal/sim` (762.8 s).
   (`longMatchHorizonHours`) and the rest of the caps are in bytes per tick and in
   objects per tick, that is, **they do not have to be recalibrated when it grows**: a leak
   of N bytes per tick looks the same at two hours as at ten.
-- The sync timeout (`peer+96`, 60 s) still has no coverage over a long
-  horizon, because it is the only clock in the session that is not the tick. It
-  can be covered with an injected clock, which is a production change that does not
-  pay for itself.
+- The long-match fixture still does not exercise the sync timeout, because its
+  players upload every tick. The timeout itself is covered separately by
+  `TestSessionSyncTimeoutAfterLongLobby`, `TestSessionSyncTimeoutReusedSlotGetsFullWindow`
+  and `TestSessionSyncTimeoutWaitsForFirstGameData`, using the injected
+  `AckState.now` clock.
 - The constant of 4 checksum records per tick is a fixture decision
   informed by the binary (`E2590:374-381`'s 10 rounds). If the game ever sends more than 10
   records per tick and per peer, the `session+0x8c8` queues grow **in the original too**,
