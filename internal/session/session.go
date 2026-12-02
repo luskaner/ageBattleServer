@@ -473,8 +473,9 @@ func (s *Session) QueueChecksumEntries(slot byte, entries []byte) {
 	s.Ack.QueueEntries(slot, entries)
 }
 
-// PopAckTick builds the next tick's 0x0A body (nil until game data has started),
-// handing it the session's game-data queue records so the pending-peer tail lists
+// PopAckTick builds the next tick's 0x0A body (nil until the ack stream starts:
+// game data or a checksum with a complete entry), handing it the session's
+// game-data queue records so the pending-peer tail lists
 // the peers that went quiet, and then runs the cross-peer checksum reconciliation.
 //
 // The order matters and is the opposite of what an earlier revision of this code
@@ -958,10 +959,11 @@ const defaultSyncTimeoutMS = 60000
 
 // syncTimedOut is one peer's half of the drain's timeout branch: is this peer's
 // game data late? The deadline is the peer's override or the 60 s default and the
-// clock starts at max(lastSync, firstUploadOfTheSession), falling back to
-// LastSeen when the slot has no sync stamp. The first upload can be game data or
-// a checksum with a complete entry; it need not be the start of the match.
-// This mitigates the first-upload/all-peers gate divergence from the original;
+// clock starts at max(lastSync, firstGameDataOfTheSession), falling back to
+// LastSeen when the slot has no sync stamp. Before the first game-data upload no
+// sync timeout is applied: a lobby checksum can start the ack stream, but it does
+// not start this window.
+// This mitigates the first-game-data/all-peers gate divergence from the original;
 // see docs/INTENTIONAL-DIVERGENCES.md section 3.1.
 //
 // Only a drained queue can be late, so a peer still holding a backlog is spared
@@ -971,8 +973,11 @@ func (s *Session) syncTimedOut(p *Peer, now time.Time) bool {
 	if p == nil {
 		return false
 	}
-	empty, last, ok, startedAt := s.Ack.SyncState(p.ID)
+	empty, last, ok, timeoutAt := s.Ack.SyncState(p.ID)
 	if !empty {
+		return false
+	}
+	if timeoutAt.IsZero() {
 		return false
 	}
 	timeout := time.Duration(p.TimeoutOverride) * time.Millisecond
@@ -982,18 +987,18 @@ func (s *Session) syncTimedOut(p *Peer, now time.Time) bool {
 	if !ok {
 		last = p.LastSeen
 	}
-	if last.Before(startedAt) {
-		// Give every peer a full timeout after the ack stream starts. A
-		// checksum in the lobby can itself start that stream. DropPeer keeps
-		// lastSync, so this also clamps a reused slot's older stamp.
-		last = startedAt
+	if last.Before(timeoutAt) {
+		// Give every peer a full timeout after the first game data. DropPeer
+		// clears the stamp, so a replacement peer starts from its own LastSeen.
+		last = timeoutAt
 	}
 	return now.Sub(last) > timeout
 }
 
 // SyncTimedOutPeers returns the player slots whose game data is late, which the
 // server answers by scheduling them to close with syncDataTimeoutReason.
-// The check is `now - lastSync > override`, with the deadline defaulting to 60 s.
+// The check is `now - max(lastSync, firstGameData) > override`, with the deadline
+// defaulting to 60 s. No peer is timed out before the first game-data upload.
 //
 // Three conditions gate it, and all three are part of the protocol:
 //

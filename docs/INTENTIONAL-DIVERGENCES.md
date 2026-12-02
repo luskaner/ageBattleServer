@@ -197,37 +197,41 @@ their commit, live in `SESSION-JOURNAL.md §16.3` and in the history of `src_go`
 
 #### Sync-timeout mitigation for the first-upload gate (issue #1)
 
-- **What diverges**: once the ack stream starts, a participating peer with an
+- **What diverges**: once the session has game data, a participating peer with an
   empty game-data queue is timed out only when
-  `now > max(lastSync, firstUploadOfTheSession) + timeout`. If the slot has never
-  uploaded, `LastSeen` supplies `lastSync`; the timeout is the peer's override or
-  the unchanged 60 s default. `DropPeer` retains `lastSync`, so the clamp also
-  applies to a reused slot whose retained stamp predates the session's start.
+  `now > max(lastSync, firstGameDataOfTheSession) + timeout`. Before the first
+  game-data upload no sync timeout is applied, even if a lobby checksum has
+  already started the ack stream. If the slot has never uploaded, `LastSeen`
+  supplies `lastSync`; the timeout is the peer's override or the unchanged 60 s
+  default. `DropPeer` clears the slot's sync stamp, so a replacement peer does
+  not inherit the old occupant's deadline.
 - **Reason**: starting on the first upload marks all current peers as
   participating, including peers that have waited in the lobby for longer than
   their timeout. Without the clamp, the first ack tick can immediately schedule
   those peers to close. [Issue #1](https://github.com/luskaner/ageBattleServer/issues/1)
   reports this match-start failure; the clamp gives all peers a full timeout
-  window after the ack stream starts without implementing the all-peers gate.
+  window after the first game data without implementing the all-peers gate.
 - **Evidence and scope**: `TestSessionSyncTimeoutAfterLongLobby` uses eight peers
   whose `LastSeen` is 190 s old and only one first `0x09` game-data upload. The
   first `PopAckTick()` + `Tick()` schedules no closes; silent peers time out
   after 61 s, while a peer with a later upload receives its own full window.
-  `TestSessionSyncTimeoutClampsRetainedSlotStamp` covers a reused slot's stamp.
+  `TestSessionSyncTimeoutReusedSlotGetsFullWindow` covers a reused slot, and
+  `TestSessionSyncTimeoutWaitsForFirstGameData` covers a lobby checksum followed
+  by the first game data.
 - **This is not the original's rule**: `sub_1400E2590:226` skips store creation
   and the drain until every peer has `peer+89 != 0`; `sub_1400E2E00:42-43` sets
   that flag and the peer's sync stamp on game-data upload. The original's
   participating peers therefore already have a current sync stamp. The Go
-  implementation still starts with the first upload and only mitigates the
-  resulting premature timeout; it does not implement the original's gate.
-- **Checksum limitation**: `firstUploadOfTheSession` is the upload that starts
-  the ack stream: game data **or a checksum containing a complete entry**.
-  A lobby `0x17` can start the stream before any `0x09`; the clock is not reset
-  when game data later arrives. This patch does not protect a lobby that remains
-  idle beyond that checksum-started window. `TestSessionSyncTimeoutChecksumStartsWindow`
-  pins this boundary. Empty checksum uploads refresh `lastSync` but do not start
-  the stream. The committed captures have no pre-match `0x17`; the first is
-  30–50 s after the first `0x09`, as noted in PR #2's review.
+  implementation still starts the timeout with the first game data and only
+  mitigates the resulting premature timeout; it does not implement the
+  original's all-peers gate.
+- **Checksum boundary**: a complete checksum starts the ack stream but not the
+  sync-timeout window; the first `0x09` starts the window and a later game-data
+  upload does not reset it for silent peers. A checksum-only session therefore
+  never starts the sync timeout, matching the original's closed gate. Empty
+  checksum uploads refresh `lastSync` but do not start the stream. The committed
+  captures have no pre-match `0x17`; where they contain one, it is 30–50 s after
+  the first `0x09`.
 
 ### 3.2 `peer+90` in `E2E00:35`: a peer that joins late has no mark
 

@@ -44,7 +44,7 @@ import (
 type AckState struct {
 	mu        sync.Mutex
 	started   bool
-	startedAt time.Time // first upload that starts the session's ack stream
+	timeoutAt time.Time // first game-data upload; zero until the match has game data
 	// queued holds each player slot's game-data chunks, oldest first, and what
 	// they are charged against the per-peer caps, so a peer that uploads faster
 	// than the tick drains hits the protocol's cap instead of growing without
@@ -88,10 +88,10 @@ type AckState struct {
 	//
 	// lastSyncSet is the presence half that a map's comma-ok used to give for
 	// free, and it is a real array and not "is the time zero". A slot's entry is
-	// written once and NEVER removed: DropPeer drops queued and perPeer and
-	// leaves this one, which is the behaviour of the map it replaces, so presence
-	// has to be remembered separately from the value rather than inferred from a
-	// sentinel nobody promised never to store.
+	// written on every upload and cleared by DropPeer, so a reused slot starts
+	// without an inherited deadline; presence has to be remembered separately
+	// from the value rather than inferred from a sentinel nobody promised never
+	// to store.
 	lastSync    [256]time.Time
 	lastSyncSet [256]bool
 	// now is the clock the last-sync stamps read; nil means the wall clock. Tests
@@ -126,16 +126,16 @@ func (a *AckState) QueueEmpty(slot byte) bool {
 }
 
 // SyncState reports whether the slot's game-data queue has drained, its last
-// upload time and presence, and the first upload that started the session's ack
-// stream (game data or a checksum with at least one complete entry).
+// upload time and presence, and the first game-data upload that starts the
+// sync-timeout window (zero until the match has game data).
 // It answers under ONE lock: the check used to take this lock twice per peer per
 // tick (QueueEmpty and LastSync), which at 32 peers was 64 acquisitions a tick
 // for an answer the drain's own walk had already computed.
-func (a *AckState) SyncState(slot byte) (empty bool, last time.Time, ok bool, startedAt time.Time) {
+func (a *AckState) SyncState(slot byte) (empty bool, last time.Time, ok bool, timeoutAt time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	q := a.queued[slot]
-	return q == nil || q.len() == 0, a.lastSync[slot], a.lastSyncSet[slot], a.startedAt
+	return q == nil || q.len() == 0, a.lastSync[slot], a.lastSyncSet[slot], a.timeoutAt
 }
 
 // DropPeer empties both of a slot's queues. It is what a peer's game data and
@@ -149,7 +149,9 @@ func (a *AckState) SyncState(slot byte) (empty bool, last time.Time, ok bool, st
 //     been flushed is never sent to anybody.
 //
 // The started flag is left alone, because it is the session's own "this match is
-// carrying data" latch and the tick keeps reading it after the leave.
+// carrying data" latch and the tick keeps reading it after the leave. The slot's
+// last-sync stamp is cleared, so a replacement peer cannot inherit the old
+// occupant's deadline.
 func (a *AckState) DropPeer(slot byte) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -166,11 +168,17 @@ func (a *AckState) DropPeer(slot byte) {
 	// (pendingEntries).
 	a.queued[slot] = nil
 	a.perPeer[slot] = nil
+	// A slot can be reused by a different peer. Retaining the old stamp would
+	// start the replacement's deadline from the previous occupant's upload, so
+	// clear it: the new peer falls back to LastSeen and gets its own window.
+	a.lastSync[slot] = time.Time{}
+	a.lastSyncSet[slot] = false
 }
 
-// Started reports whether the session has begun carrying game data. The timeout
-// is gated on the peer's "participating in the started game" mark, which is
-// skipped when clear, so a peer of a session that never started is not reaped.
+// Started reports whether the ack stream has started: the first game-data
+// upload or a checksum with at least one complete entry. The sync timeout is
+// gated separately on the peer's "participating in the started game" mark and on
+// the first game-data upload (see syncTimedOut).
 func (a *AckState) Started() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -330,19 +338,21 @@ var subPool = sync.Pool{
 //
 // Each peer's queue is bounded (300 entries / 512 KiB of payload) and the
 // incoming packet is dropped with a log when it is full; so here, per slot. The
-// started flag and the last-sync stamp are set either way: the drop path still
-// marks the peer as having sent data.
+// started flag, the last-sync stamp and the first game-data timeout anchor are
+// set either way: the drop path still marks the peer as having sent data.
 func (a *AckState) QueueDataSub(slot byte, lenPayload []byte) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
 	// The peer's last-sync time is stamped as the data arrives, and the drain
 	// compares it against the deadline to reap a peer that stopped sending.
+	// The first game-data upload also opens the sync-timeout window; a checksum
+	// can open the ack stream earlier, but it does not open this window.
 	a.lastSync[slot] = a.clock()
 	a.lastSyncSet[slot] = true
-	if !a.started {
-		a.started = true
-		a.startedAt = a.lastSync[slot]
+	a.started = true
+	if a.timeoutAt.IsZero() {
+		a.timeoutAt = a.lastSync[slot]
 	}
 	q := a.queued[slot]
 	if q == nil {
@@ -419,7 +429,8 @@ func (q *checksumQueue) pop() {
 //
 // The upload also stamps the peer's last-sync time, as a game-data upload does,
 // even when it carries no entry: a peer that keeps sending checksums is not
-// reaped for a sync timeout. The caller only passes the slot of a peer of the
+// reaped for a sync timeout. It does not start the sync-timeout window; only a
+// game-data upload does. The caller only passes the slot of a peer of the
 // session.
 func (a *AckState) QueueEntries(slot byte, entries []byte) {
 	a.mu.Lock()
@@ -436,7 +447,6 @@ func (a *AckState) QueueEntries(slot byte, entries []byte) {
 	}
 	if !a.started && q.pending() > 0 {
 		a.started = true
-		a.startedAt = a.lastSync[slot]
 	}
 }
 
