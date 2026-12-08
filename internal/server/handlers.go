@@ -289,7 +289,7 @@ func (s *Server) handleLobbyReconnect(client messageClient, body []byte, info pr
 	if peer != nil {
 		replaced, resumed = s.sessionManager.ReconnectPeer(sess, peer.ID, client, info.Secret)
 	}
-	if !resumed {
+	if !resumed || peer == nil {
 		logger.Debug("Server", "dispatch", "LOBBYCONNECT reconnect refused, no session %d with a peer holding that secret; closing from=%s",
 			key.SessionID, client.RemoteAddr())
 		_ = client.Close()
@@ -515,7 +515,7 @@ func (s *Server) handleProxyData(client ClientConn, data []byte) {
 		s.handlePeer(client, head[1:])
 	}
 
-	for i := 0; i < dstCount; i++ {
+	for i := range dstCount {
 		dst := data[3+i]
 		peer := sess.GetPeer(dst)
 		if peer == nil {

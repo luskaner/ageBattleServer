@@ -3,6 +3,7 @@ package sim
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -47,7 +48,8 @@ const (
 	// and we do not was living. See upgrade.go.
 	RuleUpgradeResponse = "upgrade-response"
 
-	// The informative rules follow.
+	// RuleMessageSequence starts the informative rules, which say what the two
+	// runs did differently without failing the comparison.
 	RuleMessageSequence = "message-sequence"
 	RuleBodyMismatch    = "body-mismatch"
 	RuleMessageCount    = "message-count"
@@ -144,15 +146,15 @@ type Report struct {
 	// because the tick-cadence rule quotes them as a source: it is the run of the
 	// other binary on the same client and the same clock, and a reader has to be
 	// able to see which log that is and who wrote it.
-	OtherFile   string
-	OtherWriter string
-	CommandLine []string
+	OtherFile    string
+	OtherWriter  string
+	CommandLine  []string
 	TruthCommand []string
-	ConfigDiff      []string
-	DroppedFlags    []string
-	Running         []Deviation
-	Masked          []MaskedField
-	Notes           []string
+	ConfigDiff   []string
+	DroppedFlags []string
+	Running      []Deviation
+	Masked       []MaskedField
+	Notes        []string
 
 	Conns       []ConnReport
 	MustMatch   []Finding
@@ -203,16 +205,16 @@ func (r *Report) FirstDivergence() string {
 		level = "MUST-MATCH"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "  [%s] %s | client port %d | index %d\n", level, f.Rule, f.ClientPort, f.Index)
+	_, _ = fmt.Fprintf(&b, "  [%s] %s | client port %d | index %d\n", level, f.Rule, f.ClientPort, f.Index)
 	if when := whenLine(f.AtOurs, f.AtTheirs); when != "" {
-		fmt.Fprintf(&b, "    %s\n", when)
+		_, _ = fmt.Fprintf(&b, "    %s\n", when)
 	}
-	fmt.Fprintf(&b, "    %s\n", f.Detail)
+	_, _ = fmt.Fprintf(&b, "    %s\n", f.Detail)
 	for _, l := range f.Lines {
-		fmt.Fprintf(&b, "    %s\n", l)
+		_, _ = fmt.Fprintf(&b, "    %s\n", l)
 	}
-	fmt.Fprintf(&b, "    original: %s\n", blankIfEmpty(f.Theirs))
-	fmt.Fprintf(&b, "    ours    : %s", blankIfEmpty(f.Ours))
+	_, _ = fmt.Fprintf(&b, "    original: %s\n", blankIfEmpty(f.Theirs))
+	_, _ = fmt.Fprintf(&b, "    ours    : %s", blankIfEmpty(f.Ours))
 	return b.String()
 }
 
@@ -263,80 +265,80 @@ func blankIfEmpty(s string) string {
 // server ran with, what was ignored, and every divergence with its two frames.
 func (r *Report) Render() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "sim: capture %s (commit %s, dirty=%s)\n", r.Capture, r.Commit, r.Dirty)
-	fmt.Fprintf(&b, "  truth      : %s writer=%s\n", r.Reference, r.ReferenceWriter)
-	fmt.Fprintf(&b, "  other side : %s\n", r.OtherSide)
-	fmt.Fprintf(&b, "  our config : %s\n", strings.Join(r.CommandLine, " "))
-	fmt.Fprintf(&b, "  truth's    : %s\n", strings.Join(r.TruthCommand, " "))
+	_, _ = fmt.Fprintf(&b, "sim: capture %s (commit %s, dirty=%s)\n", r.Capture, r.Commit, r.Dirty)
+	_, _ = fmt.Fprintf(&b, "  truth      : %s writer=%s\n", r.Reference, r.ReferenceWriter)
+	_, _ = fmt.Fprintf(&b, "  other side : %s\n", r.OtherSide)
+	_, _ = fmt.Fprintf(&b, "  our config : %s\n", strings.Join(r.CommandLine, " "))
+	_, _ = fmt.Fprintf(&b, "  truth's    : %s\n", strings.Join(r.TruthCommand, " "))
 	if len(r.ConfigDiff) > 0 {
 		for _, d := range r.ConfigDiff {
-			fmt.Fprintf(&b, "  config diff: %s\n", d)
+			_, _ = fmt.Fprintf(&b, "  config diff: %s\n", d)
 		}
 	}
 	if len(r.DroppedFlags) > 0 {
-		fmt.Fprintf(&b, "  dropped    : %s (this parser does not know them; our default is the closest reproduction)\n",
+		_, _ = fmt.Fprintf(&b, "  dropped    : %s (this parser does not know them; our default is the closest reproduction)\n",
 			strings.Join(r.DroppedFlags, ", "))
 	}
 	if len(r.Running) == 0 {
 		b.WriteString("  deviations : none: the server ran with exactly the recorded command line\n")
 	}
 	for _, d := range r.Running {
-		fmt.Fprintf(&b, "  deviation  : %s recorded=%s running=%s\n               %s\n", d.Field, d.Recorded, d.Running, d.Why)
+		_, _ = fmt.Fprintf(&b, "  deviation  : %s recorded=%s running=%s\n               %s\n", d.Field, d.Recorded, d.Running, d.Why)
 	}
 	for _, m := range r.Masked {
-		fmt.Fprintf(&b, "  masked     : 0x%02X body[%d:%d] %s\n", m.Type, m.From, m.To, m.Why)
+		_, _ = fmt.Fprintf(&b, "  masked     : 0x%02X body[%d:%d] %s\n", m.Type, m.From, m.To, m.Why)
 	}
 	// The axis, before any number that is read on it. Two facts a reader has to
 	// have before "t=26.31s" means anything: what t counts from, and that the
 	// original's is a whole-second stamp and ours is not.
-	fmt.Fprintf(&b, "  time axis  : t is elapsed since the first message the client sent, which is the instant the replay\n")
-	fmt.Fprintf(&b, "               started feeding the input. The original's t is its proxy's stamp, which is whole\n")
-	fmt.Fprintf(&b, "               seconds (cmd/proxy/packets.go:47), so it is exact to the second; ours is the replay's clock.\n")
+	_, _ = fmt.Fprintf(&b, "  time axis  : t is elapsed since the first message the client sent, which is the instant the replay\n")
+	_, _ = fmt.Fprintf(&b, "               started feeding the input. The original's t is its proxy's stamp, which is whole\n")
+	_, _ = fmt.Fprintf(&b, "               seconds (cmd/proxy/packets.go:47), so it is exact to the second; ours is the replay's clock.\n")
 	if r.Trim != nil {
 		r.renderTrim(&b)
 	}
-	fmt.Fprintf(&b, "  window     : the last input was fed at t=%s and the connection was closed at t=%s; a message of ours\n",
+	_, _ = fmt.Fprintf(&b, "  window     : the last input was fed at t=%s and the connection was closed at t=%s; a message of ours\n",
 		r.window.Start, r.window.End)
-	fmt.Fprintf(&b, "               inside that window was produced with no input left to cause it\n")
+	_, _ = fmt.Fprintf(&b, "               inside that window was produced with no input left to cause it\n")
 	for _, c := range r.Conns {
 		state := "compared"
 		if !c.Compared {
 			state = "NOT COMPARED"
 		}
-		fmt.Fprintf(&b, "  conn %-6d %-10s %-12s sent=%d received ours=%d (%s) original=%d (%s)\n",
+		_, _ = fmt.Fprintf(&b, "  conn %-6d %-10s %-12s sent=%d received ours=%d (%s) original=%d (%s)\n",
 			c.ClientPort, c.Transport, state, c.Sent, c.Ours, endsAt(c.OursLast), c.Theirs, endsAt(c.TheirsLast))
 		for _, n := range c.Notes {
-			fmt.Fprintf(&b, "      note: %s\n", n)
+			_, _ = fmt.Fprintf(&b, "      note: %s\n", n)
 		}
 	}
 	for _, n := range r.Notes {
-		fmt.Fprintf(&b, "  note: %s\n", n)
+		_, _ = fmt.Fprintf(&b, "  note: %s\n", n)
 	}
-	fmt.Fprintf(&b, "  MUST-MATCH  : %d divergence(s)\n", len(r.MustMatch))
-	fmt.Fprintf(&b, "  INFORMATIVE : %d divergence(s)\n", len(r.Informative))
+	_, _ = fmt.Fprintf(&b, "  MUST-MATCH  : %d divergence(s)\n", len(r.MustMatch))
+	_, _ = fmt.Fprintf(&b, "  INFORMATIVE : %d divergence(s)\n", len(r.Informative))
 	for _, f := range r.Informative {
-		fmt.Fprintf(&b, "    [%s] conn %d #%d: %s\n", f.Rule, f.ClientPort, f.Index, f.Detail)
+		_, _ = fmt.Fprintf(&b, "    [%s] conn %d #%d: %s\n", f.Rule, f.ClientPort, f.Index, f.Detail)
 		if when := whenLine(f.AtOurs, f.AtTheirs); when != "" {
-			fmt.Fprintf(&b, "        %s\n", when)
+			_, _ = fmt.Fprintf(&b, "        %s\n", when)
 		}
 		for _, l := range f.Lines {
-			fmt.Fprintf(&b, "        %s\n", l)
+			_, _ = fmt.Fprintf(&b, "        %s\n", l)
 		}
 		if f.Ours != "" || f.Theirs != "" {
-			fmt.Fprintf(&b, "        original: %s\n", blankIfEmpty(f.Theirs))
-			fmt.Fprintf(&b, "        ours    : %s\n", blankIfEmpty(f.Ours))
+			_, _ = fmt.Fprintf(&b, "        original: %s\n", blankIfEmpty(f.Theirs))
+			_, _ = fmt.Fprintf(&b, "        ours    : %s\n", blankIfEmpty(f.Ours))
 		}
 	}
 	if len(r.MustMatch) > 1 {
 		b.WriteString("  the remaining must-match divergences:\n")
 		for _, f := range r.MustMatch[1:] {
-			fmt.Fprintf(&b, "    [%s] conn %d #%d: %s\n", f.Rule, f.ClientPort, f.Index, f.Detail)
+			_, _ = fmt.Fprintf(&b, "    [%s] conn %d #%d: %s\n", f.Rule, f.ClientPort, f.Index, f.Detail)
 			if when := whenLine(f.AtOurs, f.AtTheirs); when != "" {
-				fmt.Fprintf(&b, "        %s\n", when)
+				_, _ = fmt.Fprintf(&b, "        %s\n", when)
 			}
 		}
 	}
-	fmt.Fprintf(&b, "  first divergence:\n%s", r.FirstDivergence())
+	_, _ = fmt.Fprintf(&b, "  first divergence:\n%s", r.FirstDivergence())
 	return b.String()
 }
 
@@ -356,20 +358,20 @@ func endsAt(e Elapsed) string {
 // is worse than an uncropped one.
 func (r *Report) renderTrim(b *strings.Builder) {
 	t := r.Trim
-	fmt.Fprintf(b, "  TRIMMED    : this capture is %s of the run, kept %s from %s to %s. %s\n",
+	_, _ = fmt.Fprintf(b, "  TRIMMED    : this capture is %s of the run, kept %s from %s to %s. %s\n",
 		t.KeptSpan, t.KeptSpan, t.KeptFrom, t.KeptTo, t.Why)
-	fmt.Fprintf(b, "               cut from %s by %s, %s. Nothing about the replay changes when a capture is\n",
+	_, _ = fmt.Fprintf(b, "               cut from %s by %s, %s. Nothing about the replay changes when a capture is\n",
 		t.Source, t.Tool, t.Dropped)
-	fmt.Fprintf(b, "               cropped: the capture is still replayed in real time, because the server emits\n")
-	fmt.Fprintf(b, "               0x0A per tick and a faster replay falsifies the counts (Options.ReplaySpeed)\n")
+	_, _ = fmt.Fprintf(b, "               cropped: the capture is still replayed in real time, because the server emits\n")
+	_, _ = fmt.Fprintf(b, "               0x0A per tick and a faster replay falsifies the counts (Options.ReplaySpeed)\n")
 	if len(t.Verified) == 0 {
-		fmt.Fprintf(b, "               NOT VERIFIED: nothing has established that this crop preserved the verdict\n")
+		_, _ = fmt.Fprintf(b, "               NOT VERIFIED: nothing has established that this crop preserved the verdict\n")
 	}
 	for _, l := range t.Verified {
-		fmt.Fprintf(b, "               verified: %s\n", l)
+		_, _ = fmt.Fprintf(b, "               verified: %s\n", l)
 	}
 	if t.Leftover != "" {
-		fmt.Fprintf(b, "               %s\n", t.Leftover)
+		_, _ = fmt.Fprintf(b, "               %s\n", t.Leftover)
 	}
 }
 
@@ -550,8 +552,8 @@ func compareConn(rep *Report, want, got *Conn, match *matchIndex, content *match
 // message in the middle both make the totals differ, and only the times say
 // which one it is.
 func lastAt(msgs []*Msg, zero time.Time) Elapsed {
-	for i := len(msgs) - 1; i >= 0; i-- {
-		if e := elapsedOf(msgs[i], zero); e.Valid {
+	for _, msg := range slices.Backward(msgs) {
+		if e := elapsedOf(msg, zero); e.Valid {
 			return e
 		}
 	}
@@ -1241,7 +1243,7 @@ func counts(rep *Report, want, got *Conn) {
 			types = append(types, t)
 		}
 	}
-	sort.Slice(types, func(i, j int) bool { return types[i] < types[j] })
+	slices.Sort(types)
 	for _, t := range types {
 		if ours[t] == theirs[t] {
 			continue

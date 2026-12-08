@@ -54,7 +54,7 @@ func main() {
 	flag.Parse()
 
 	if err := run(flag.Args(), *out, *check); err != nil {
-		fmt.Fprintln(os.Stderr, "gensim:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "gensim:", err)
 		os.Exit(1)
 	}
 }

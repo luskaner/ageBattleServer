@@ -103,30 +103,30 @@ func TestReplayTLSIsDecidedByThePortAndSaysWhenItIsNot(t *testing.T) {
 // does hold a connection that is not WebSocket, so a replay of it has to declare
 // the plaintext port.
 func TestReplayTLSOnTheBsPortCaptureIsWhatTheReportSays(t *testing.T) {
-	cap, err := Load("testdata/2026-09-30_201122_c4e7c284ff1c")
+	capture, err := Load("testdata/2026-09-30_201122_c4e7c284ff1c")
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	cfg, dropped, err := ConfigFromArgs(cap.Args())
+	cfg, dropped, err := ConfigFromArgs(capture.Args())
 	if err != nil {
 		t.Fatalf("ConfigFromArgs: %v", err)
 	}
 	if len(dropped) != 0 {
 		t.Fatalf("flags dropped: %v", dropped)
 	}
-	useTLS, dev := replayTLS(cfg, cap.Conns)
+	useTLS, dev := replayTLS(cfg, capture.Conns)
 	if !useTLS {
 		t.Error("this capture's command line names -sslCert and -sslKey and the files exist on this machine, " +
 			"so the WebSocket port is TLS. prepareConfig blanks the pair only when the files are not here")
 	}
 	if len(dev) != 1 {
-		t.Fatalf("this capture's connections are all on the bsPort, so the declaration is due: %v", cap.Conns)
+		t.Fatalf("this capture's connections are all on the bsPort, so the declaration is due: %v", capture.Conns)
 	}
 	if dev[0].Running != "plaintext" {
 		t.Errorf("the bsPort is dialled in plaintext, got %q", dev[0].Running)
 	}
 	// The whole point of the property: no connection of this capture is WebSocket.
-	for _, c := range cap.Conns {
+	for _, c := range capture.Conns {
 		if c.Transport == FramingWS {
 			t.Errorf("client port %d came out as WebSocket on a bsPort capture, which would hide the bug", c.ClientPort)
 		}

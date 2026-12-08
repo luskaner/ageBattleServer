@@ -164,7 +164,7 @@ func TestWsSendQueueCapClosesTheConnection(t *testing.T) {
 
 	body := make([]byte, 4096)
 	var refused error
-	for i := 0; i < 2000; i++ {
+	for range 2000 {
 		if err := wc.SendMessage(protocol.MsgEndOfGameData, body); err != nil {
 			refused = err
 			break

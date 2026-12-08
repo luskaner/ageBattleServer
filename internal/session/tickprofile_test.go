@@ -55,7 +55,7 @@ import (
 // ---------------------------------------------------------------------------
 
 // profileCPUPeers and profileCPUModes are the points and the shapes. Each mode is
-// profiled for profileCPUSeconds of WALL time rather than for a tick count, which
+// profiled for profileCPUDuration of WALL time rather than for a tick count, which
 // is what makes the shares comparable: a flat share is a share of CPU SECONDS, so
 // equal wall time is equal samples.
 //
@@ -72,22 +72,22 @@ var (
 	profileCPUPeers = []int{8, 32}
 )
 
-// profileCPUSeconds is the wall-clock length of ONE cpu profile, and with it the
+// profileCPUDuration is the wall-clock length of ONE cpu profile, and with it the
 // whole CPU budget of this file: five modes at 32 peers and one at 8, so about
 // seven seconds of profiling plus the fixtures.
 //
 // It is short on purpose, and the sample rate is raised to make it readable rather
 // than to make it longer: at the default 100 Hz this window carries about 120
 // samples, which is a top-5 with the top three fighting over the noise.
-const profileCPUSeconds = 1200 * time.Millisecond
+const profileCPUDuration = 1200 * time.Millisecond
 
-// profileCPUMaxTicks caps the ticks in ONE cpu window. profileCPUSeconds is the
+// profileCPUMaxTicks caps the ticks in ONE cpu window. profileCPUDuration is the
 // target and this is the ceiling: the window ends at whichever comes first, and
 // the driver reports which, because a window that hit the cap is a measurement of
 // the cap and not of the seconds.
 //
 // The number is the slowest point of 38.1 (44,947 ns a tick at 32 peers) times
-// profileCPUSeconds, times four for the four-uploads mode, times two so a machine
+// profileCPUDuration, times four for the four-uploads mode, times two so a machine
 // half as fast as the one those figures came from still finishes. It is a ceiling
 // on a LOOP, which is what AGENTS.md rule 7 asks to be a named constant in the
 // code; nothing in this file scales without one.
@@ -136,7 +136,7 @@ const profileMemTicks = 4096
 const profileMemRate = 1
 
 // profileMinCPUSamples is the fewest samples a cpu profile may carry and still be
-// read. At profileCPUHz over profileCPUSeconds the expectation is about 1100 (the
+// read. At profileCPUHz over profileCPUDuration the expectation is about 1100 (the
 // runtime coalesces some); 300 is a quarter of that and is the floor below which
 // a top-N is a lottery. It is a named constant because it is the assertion that
 // replaces "have a look at the profile".
@@ -237,7 +237,7 @@ func profileFixture(t *testing.T, peers int, m costMode) *sweepFixture {
 	return d
 }
 
-// profileCPU drives the mode under a CPU profile until profileCPUSeconds or
+// profileCPU drives the mode under a CPU profile until profileCPUDuration or
 // profileCPUMaxTicks, whichever comes first, and returns the ticks it drove, how
 // long that took and where the profile went.
 //
@@ -260,7 +260,7 @@ func profileCPU(t *testing.T, dir, name string, d *sweepFixture, m costMode) (in
 	}
 	start := time.Now()
 	ticks := 0
-	for time.Since(start) < profileCPUSeconds && ticks < profileCPUMaxTicks {
+	for time.Since(start) < profileCPUDuration && ticks < profileCPUMaxTicks {
 		costTick(d, d.ticks, m.uploads, m.checksums)
 		ticks++
 	}
@@ -385,9 +385,9 @@ func profileAssertSamples(t *testing.T, path string) {
 	t.Logf("    %-28s %5d samples in %d KiB", filepath.Base(path), n, len(raw)>>10)
 	if n < profileMinCPUSamples {
 		t.Errorf("%s: the cpu profile carries %d samples, under the %d this file insists on. At profileCPUHz over "+
-			"profileCPUSeconds the expectation is about %d, so either the window did not run or the rate did not "+
+			"profileCPUDuration the expectation is about %d, so either the window did not run or the rate did not "+
 			"take, and the top functions of this file would be the top functions of nothing",
-			filepath.Base(path), n, profileMinCPUSamples, profileCPUHz*int(profileCPUSeconds/time.Second))
+			filepath.Base(path), n, profileMinCPUSamples, profileCPUHz*int(profileCPUDuration/time.Second))
 	}
 	// The assertion a sample count cannot make: costTick runs in this same process,
 	// so a positive count only says the profiler was on. This says it was looking at

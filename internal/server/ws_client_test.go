@@ -2,7 +2,6 @@ package server
 
 import (
 	"bytes"
-	"context"
 	"testing"
 	"time"
 
@@ -21,16 +20,7 @@ func wsTestServer(t *testing.T) (*Server, int) {
 		EphemeralListenPorts: EphemeralWS,
 		LogLevel:             "none",
 	}
-	srv, err := New(cfg)
-	if err != nil {
-		t.Fatalf("New error: %v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	if err := srv.Start(ctx); err != nil {
-		t.Fatalf("Start error: %v", err)
-	}
-	t.Cleanup(func() { _ = srv.Stop() })
+	srv := startServer(t, cfg)
 	port := srv.wsListener.GetPort()
 	if port == 0 {
 		t.Fatal("webSocketPort 0 after Start: the listener is not listening on a port")

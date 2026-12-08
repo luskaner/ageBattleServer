@@ -47,11 +47,11 @@ const ShortModeBudget = 20 * time.Second
 // then runs it, and a broken capture has to fail loudly rather than be skipped
 // for being unmeasurable.
 func CaptureSpan(dir string) (time.Duration, error) {
-	cap, err := Load(dir)
+	capture, err := Load(dir)
 	if err != nil {
 		return 0, err
 	}
-	first, last := cap.origin(), cap.lastTruthMoment()
+	first, last := capture.origin(), capture.lastTruthMoment()
 	if first.IsZero() || last.IsZero() || last.Before(first) {
 		return 0, nil
 	}

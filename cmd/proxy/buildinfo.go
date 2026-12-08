@@ -52,6 +52,8 @@ func WriteCommitFile(dir string, primary, secondary ExeInfo) error {
 		SecondarySHA: secondary.SHA256,
 		When:         nowStamp(),
 	}
+	// BuildCommit comes from -ldflags, so an unstamped build really is "dev".
+	//noinspection GoBoolExpressions
 	if BuildCommit == "dev" {
 		info.Note = "built without -ldflags, so the commit is unknown; run scripts/deploy.ps1"
 	}

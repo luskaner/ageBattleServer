@@ -161,7 +161,7 @@ func TestFastPathIsNotTheFullSuite(t *testing.T) {
 	clocks := captureClocks(t)
 	short := testing.Short()
 	var ran, skipped []string
-	var ranSeconds, skippedSeconds time.Duration
+	var ranDuration, skippedDuration time.Duration
 	for _, c := range clocks {
 		if c.err != nil {
 			t.Errorf("%s cannot be read, so it would run in the fast path and fail there: %v", c.dir, c.err)
@@ -170,18 +170,18 @@ func TestFastPathIsNotTheFullSuite(t *testing.T) {
 		long := c.span > sim.ShortModeBudget
 		if !short || !long {
 			ran = append(ran, c.dir)
-			ranSeconds += c.span
+			ranDuration += c.span
 			continue
 		}
 		skipped = append(skipped, c.dir)
-		skippedSeconds += c.span
+		skippedDuration += c.span
 	}
 	if got, want := len(ran)+len(skipped), len(clocks); got != want {
 		t.Errorf("%d capture(s) are in neither list out of %d: every capture is either replayed or skipped for being "+
 			"long, and one that is in neither is being dropped by accident", got, want)
 	}
 	t.Logf("mode: %s\n  replayed (%s): %s\n  skipped as long (%s): %s",
-		modeName(), ranSeconds.Round(time.Second), list(ran), skippedSeconds.Round(time.Second), list(skipped))
+		modeName(), ranDuration.Round(time.Second), list(ran), skippedDuration.Round(time.Second), list(skipped))
 
 	if !short {
 		if len(ran) != len(clocks) {
@@ -193,11 +193,11 @@ func TestFastPathIsNotTheFullSuite(t *testing.T) {
 		t.Fatalf("the fast path is not shorter than the full suite: every capture in testdata records at most %s, "+
 			"so -short and no flag cost the same %.0fs and the split has stopped buying anything. "+
 			"Either the captures got cheap enough to run always, or ShortModeBudget is wrong",
-			sim.ShortModeBudget, ranSeconds.Seconds())
+			sim.ShortModeBudget, ranDuration.Seconds())
 	}
 	if len(ran) == 0 {
 		t.Fatalf("the fast path replays no capture at all: %s of skipped recorded clock and nothing to show for it",
-			skippedSeconds.Round(time.Second))
+			skippedDuration.Round(time.Second))
 	}
 	// The capture that needs no capture on disk is the one coverage that has to
 	// survive into the fast path: it is the only one that runs on a machine with
@@ -214,9 +214,9 @@ func TestFastPathIsNotTheFullSuite(t *testing.T) {
 			"it is the only coverage that needs no capture, so it may not be the thing the budget drops. Replayed: %s",
 			sim.ShortModeBudget, list(ran))
 	}
-	if ranSeconds > sim.ShortModeBudget {
+	if ranDuration > sim.ShortModeBudget {
 		t.Errorf("the fast path budgets %s of recorded clock and plans %.0fs: %s",
-			sim.ShortModeBudget, ranSeconds.Seconds(), list(ran))
+			sim.ShortModeBudget, ranDuration.Seconds(), list(ran))
 	}
 }
 

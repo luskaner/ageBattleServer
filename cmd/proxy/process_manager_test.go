@@ -243,12 +243,16 @@ func TestTakeUnusedPortRefusesAPortInUse(t *testing.T) {
 }
 
 func TestChildReadyConstants(t *testing.T) {
+	// The numbers are constants: these are compile-time assertions about them.
+	//noinspection GoBoolExpressions
 	if childReadyTimeout <= 0 {
 		t.Error("childReadyTimeout must be positive")
 	}
+	//noinspection GoBoolExpressions
 	if childReadyPoll <= 0 {
 		t.Error("childReadyPoll must be positive")
 	}
+	//noinspection GoBoolExpressions
 	if childReadyPoll >= childReadyTimeout {
 		t.Error("the poll interval must be well under the timeout")
 	}

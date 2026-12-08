@@ -542,8 +542,12 @@ func twoPeerServer(t *testing.T) (*Server, *session.Session, *mockMsgClient, *mo
 	sess := srv.sessionManager.CreateSession()
 	p1 := sess.NewPeer(1, c1)
 	p2 := sess.NewPeer(2, c2)
-	srv.sessionManager.AddPeer(sess, p1)
-	srv.sessionManager.AddPeer(sess, p2)
+	if err := srv.sessionManager.AddPeer(sess, p1); err != nil {
+		t.Fatalf("AddPeer 1: %v", err)
+	}
+	if err := srv.sessionManager.AddPeer(sess, p2); err != nil {
+		t.Fatalf("AddPeer 2: %v", err)
+	}
 	return srv, sess, c1, c2
 }
 

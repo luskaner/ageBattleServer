@@ -164,7 +164,7 @@ func cadenceConclusion(t cadenceTable, theirs, ours, recorded []Elapsed) string 
 		}
 	}
 	if !(okt && oko && okr && rt == ro && ro == rr) {
-		return cadenceUnseparated(t, ours, recorded)
+		return cadenceUnseparated(t)
 	}
 	out := fmt.Sprintf(
 		"the sustained per-second rate is %d on all three sides, over %d, %d and %d of their seconds respectively, so the "+
@@ -186,7 +186,7 @@ func cadenceConclusion(t cadenceTable, theirs, ours, recorded []Elapsed) string 
 
 // cadenceUnseparated is the shape where the numbers do not decide, and it says
 // which of the two remaining readings the per-second gaps point at, if either.
-func cadenceUnseparated(t cadenceTable, ours, recorded []Elapsed) string {
+func cadenceUnseparated(t cadenceTable) string {
 	worse := 0
 	for _, r := range t.rows {
 		if abs(r.ours-r.recorded) > abs(r.ours-r.theirs) {

@@ -230,14 +230,14 @@ const maxObserverSendFailures = 3
 // well below that (maxSessions x players). peerOrder is what says how many of the
 // slots are occupied: AddPeer appends and RemovePeer erases, and nothing else
 // writes here.
-type peerSlots [256]*Peer
+type peerSlots [peerSlotCount]*Peer
 
 // peerSlotCount is the size of the peer table, which is the domain of a peer id:
 // a byte, and 0 is reserved.
 const peerSlotCount = 256
 
 type Session struct {
-	ID         int64
+	ID int64
 	// Peers is the peer table, indexed by player slot. Indexing it answers
 	// "is there a peer in this slot"; WALKING it is not how anything reads the
 	// peers, because a slot table has no order: use ForEachPeer or GetPeers, which
@@ -690,12 +690,12 @@ func (s *Session) ObservableHash() uint64 {
 // sender's session and its peer id, and none of it removes the peer from the
 // session. It does, in order:
 //
-//	- look up the peer's slot; if there is none, do nothing
-//	- clear the participating mark: the leaver is no longer "in the game"
-//	- empty its game-data queue entry, keeping the entry
-//	- empty its checksum entry, keeping the entry
-//	- if the session was recording and NO peer is still participating, mark the
-//	  match as over
+//   - look up the peer's slot; if there is none, do nothing
+//   - clear the participating mark: the leaver is no longer "in the game"
+//   - empty its game-data queue entry, keeping the entry
+//   - empty its checksum entry, keeping the entry
+//   - if the session was recording and NO peer is still participating, mark the
+//     match as over
 //
 // That last step is one 16-bit store over two adjacent bytes, and it is the only
 // writer of the "match is over" flag anywhere in the server: 256 is 0x0100, so
@@ -1176,10 +1176,7 @@ func (s *Session) ensureRecordingLocked() {
 	if s.maxPagesPerMatch > 0 {
 		scale = float64(s.maxPagesPerMatch) * 0.125
 	}
-	blocks := int(math.Ceil(float64(n) * scale))
-	if blocks < 1 {
-		blocks = 1
-	}
+	blocks := max(int(math.Ceil(float64(n)*scale)), 1)
 	blockSize := s.pageSize
 	if blockSize < 1 {
 		blockSize = defaultPageSize
@@ -1323,13 +1320,13 @@ func (s *Session) matchesObserver(client PeerConnection) *ObserverEntry {
 // ActivateObserver answers ActivateObserver (0x1A) with 0x1E. The whole exchange
 // is short and every field of its answer comes from the session:
 //
-//	- walk the observer list and stop at the entry whose connection carries the
-//	  same peerIdentifier; set that entry active. If no entry matches, nothing is
-//	  sent at all.
-//	- ticksPerSecond = 1000 / the session's simulation period
-//	- lagged observer:  offset = (lagPages - pageCount) / ticksPerSecond
-//	  not lagged:       offset = -(pageCount / ticksPerSecond)
-//	- time = now + offset seconds
+//   - walk the observer list and stop at the entry whose connection carries the
+//     same peerIdentifier; set that entry active. If no entry matches, nothing is
+//     sent at all.
+//   - ticksPerSecond = 1000 / the session's simulation period
+//   - lagged observer:  offset = (lagPages - pageCount) / ticksPerSecond
+//     not lagged:       offset = -(pageCount / ticksPerSecond)
+//   - time = now + offset seconds
 //
 // So the body is 9 bytes: [status u8][time i64 LE], the status is always 0
 // because the only other arm sends nothing, and the time is the wall clock plus
@@ -1686,22 +1683,22 @@ func (s *Session) updateObserversLocked() {
 			// neither of those connections ever sent a LobbyConnect, so neither had
 			// a version.
 			if liveEnd {
-			// The marker is gated on the observer's own connection announcing
-			// message version 4 or more, on top of the liveEnd arm this is inside.
-			// The two halves are not the same gate: liveEnd says the store's end is
-			// the right target, the version says the client understands the marker
-			// at all. An observer that connected without a LobbyConnect has no
-			// version (0) and is not sent one, which is why zero type-34 messages
-			// were sent to either of the two observers in
-			// 2026-09-29_012528_03cb67c7cf19.
-			if obs.Progress == target && obs.Client.ClientMessageVersion() >= 4 {
-				if err := obs.Client.SendMessage(protocol.MsgEndOfGameDataObserver, nil); err != nil {
-					obs.SendFailures++
-				} else {
-					obs.SendFailures = 0
+				// The marker is gated on the observer's own connection announcing
+				// message version 4 or more, on top of the liveEnd arm this is inside.
+				// The two halves are not the same gate: liveEnd says the store's end is
+				// the right target, the version says the client understands the marker
+				// at all. An observer that connected without a LobbyConnect has no
+				// version (0) and is not sent one, which is why zero type-34 messages
+				// were sent to either of the two observers in
+				// 2026-09-29_012528_03cb67c7cf19.
+				if obs.Progress == target && obs.Client.ClientMessageVersion() >= 4 {
+					if err := obs.Client.SendMessage(protocol.MsgEndOfGameDataObserver, nil); err != nil {
+						obs.SendFailures++
+					} else {
+						obs.SendFailures = 0
+					}
 				}
 			}
-		}
 			if obs.SendFailures >= maxObserverSendFailures {
 				log.Printf("Dropping stalled observer %p from session %d", obs.Client, s.ID)
 				dead = append(dead, i)

@@ -3,6 +3,7 @@ package sim
 import (
 	"fmt"
 	"hash/fnv"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -74,7 +75,7 @@ func (s StreamMeasure) Types() string {
 	for k := range s.Totals {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	slices.Sort(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("0x%02X x%d", k, s.Totals[k]))
@@ -181,7 +182,7 @@ func removedTypes(short, long StreamMeasure) string {
 	for k := range long.Totals {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	slices.Sort(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		if n := long.Totals[k] - short.Totals[k]; n > 0 {
@@ -261,7 +262,7 @@ type TrimCheck struct {
 	Problems []TrimProblem
 }
 
-func (c TrimCheck) OK() bool { return len(c.Problems) == 0 }
+func (c *TrimCheck) OK() bool { return len(c.Problems) == 0 }
 
 func (c *TrimCheck) fail(conn int, rule, format string, args ...any) {
 	c.Problems = append(c.Problems, TrimProblem{Conn: conn, Rule: rule, Detail: fmt.Sprintf(format, args...)})
@@ -432,12 +433,7 @@ func findingKeys(rep *Report) []string {
 }
 
 func contains(list []string, v string) bool {
-	for _, s := range list {
-		if s == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, v)
 }
 
 func windowAt(c ContentMeasure) string {

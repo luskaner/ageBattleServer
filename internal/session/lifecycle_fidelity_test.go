@@ -123,6 +123,9 @@ func TestHandleDisconnectErasesTheSessionWithItsLastWatcher(t *testing.T) {
 func TestHandleDisconnectRemovesTheClosingObserversOwnEntry(t *testing.T) {
 	m := NewManager(0, 0)
 	s := m.GetOrCreateSession(SessionKey{SessionID: 7})
+	if s == nil {
+		t.Fatal("GetOrCreateSession returned nil")
+	}
 	s.SetObserverConfig(2, 8)
 	if err := m.AddPeer(s, NewPeer(1, &mockConn{})); err != nil {
 		t.Fatalf("AddPeer: %v", err)

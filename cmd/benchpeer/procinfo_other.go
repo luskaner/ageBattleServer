@@ -33,7 +33,7 @@ var errNoWin32 = errors.New("the process counters are read with the Win32 APIs, 
 
 func counters(int) (counter, error) { return counter{}, errNoWin32 }
 
-func threadCount(int) (uint32, error) { return 0, errNoWin32 }
+func threadCount() (uint32, error) { return 0, errNoWin32 }
 
 func processCPUTime(int) ticks   { return 0 }
 func systemCPUTime() systemTimes { return systemTimes{} }

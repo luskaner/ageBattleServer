@@ -82,21 +82,21 @@ func (p *peerRead) add(list []byte) {
 	p.counts = append(p.counts, 1)
 }
 
-func (p peerRead) String() string {
+func (p *peerRead) String() string {
 	if p.frames == 0 {
 		return "no 0x0A on this side, so this side never named a peer"
 	}
-	out := ""
+	var out strings.Builder
 	for i, s := range p.seen {
 		if i > 0 {
-			out += ", "
+			out.WriteString(", ")
 		}
-		out += fmt.Sprintf("%s on %d ack(s)", s, p.counts[i])
+		out.WriteString(fmt.Sprintf("%s on %d ack(s)", s, p.counts[i]))
 	}
 	if p.unreadable > 0 {
-		out += fmt.Sprintf(", and %d ack(s) this decoder does not understand", p.unreadable)
+		out.WriteString(fmt.Sprintf(", and %d ack(s) this decoder does not understand", p.unreadable))
 	}
-	return out + " (an empty list means every peer carried data in that ack, not that the session had no peers)"
+	return out.String() + " (an empty list means every peer carried data in that ack, not that the session had no peers)"
 }
 
 // renderPending is the compact form of one list, which is what a test pins and
@@ -208,7 +208,7 @@ func (s peerSet) equal(other peerSet) bool {
 	return true
 }
 
-func (p peerRead) named() peerSet {
+func (p *peerRead) named() peerSet {
 	out := peerSet{}
 	for _, s := range p.seen {
 		for _, id := range parsePending(s) {
@@ -227,7 +227,7 @@ func parsePending(rendered string) []byte {
 		return nil
 	}
 	var out []byte
-	for _, part := range strings.Split(inner, " ") {
+	for part := range strings.SplitSeq(inner, " ") {
 		n, err := strconv.Atoi(part)
 		if err != nil || n < 0 || n > 255 {
 			continue

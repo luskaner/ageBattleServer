@@ -573,14 +573,6 @@ func hasRule(fs []sim.Finding, rule string) bool {
 	return false
 }
 
-func informativeRules(rep *sim.Report) []string {
-	out := make([]string, 0, len(rep.Informative))
-	for _, f := range rep.Informative {
-		out = append(out, f.Rule)
-	}
-	return out
-}
-
 // TestSyntheticCaptureMatchesOriginal is the harness proving it works end to end:
 // the client's own traffic goes in, and everything the client depends on comes
 // back the way the original answered it.
@@ -752,19 +744,19 @@ func TestCaptureWithoutAnOriginalIsRefused(t *testing.T) {
 // sent and the original answered, from logs whose rows are chopped mid-frame.
 func TestLoadReadsTheCapture(t *testing.T) {
 	dir := goodCapture(t)
-	cap, err := sim.Load(dir)
+	capture, err := sim.Load(dir)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cap.Reference.File != "main.log" {
-		t.Fatalf("reference = %q, want main.log", cap.Reference.File)
+	if capture.Reference.File != "main.log" {
+		t.Fatalf("reference = %q, want main.log", capture.Reference.File)
 	}
-	if len(cap.Conns) != 2 {
-		t.Fatalf("expected 2 connections, got %d", len(cap.Conns))
+	if len(capture.Conns) != 2 {
+		t.Fatalf("expected 2 connections, got %d", len(capture.Conns))
 	}
 
 	byPort := map[int]*sim.Conn{}
-	for _, c := range cap.Conns {
+	for _, c := range capture.Conns {
 		byPort[c.ClientPort] = c
 	}
 	player := byPort[fixturePlayerPort]

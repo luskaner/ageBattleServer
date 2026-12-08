@@ -305,7 +305,9 @@ func TestDispatchMessageLobbyRelayShortBody(t *testing.T) {
 	srv.AddClient(client)
 	sess := srv.sessionManager.CreateSession()
 	peer := sess.NewPeer(1, client)
-	srv.sessionManager.AddPeer(sess, peer)
+	if err := srv.sessionManager.AddPeer(sess, peer); err != nil {
+		t.Fatalf("AddPeer: %v", err)
+	}
 
 	srv.dispatchMessage(client, protocol.MsgLobbyRelay, []byte{0x01, 0x01})
 	if len(client.sent) != 0 {
@@ -637,13 +639,7 @@ func TestHandleStartObserveOldFormatMatchesDefaultTitle(t *testing.T) {
 }
 
 func TestHandleStartObserveVxFormat(t *testing.T) {
-	srv := observerTestServer(t)
-	client := &mockMsgClient{}
-	testSessionWithPeer(t, srv, client)
-
-	sess := srv.sessionManager.GetSession(session.SessionKey{SessionID: 1})
-	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xFE, 0x00, 0x00})
-	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xFE, 0x00, 0x00})
+	srv, client, _ := observerClientSession(t)
 
 	body := make([]byte, 24)
 	binary.LittleEndian.PutUint64(body[:8], 1) // titleID + sessionID 48 bits
@@ -903,7 +899,9 @@ func TestHandleProxyData(t *testing.T) {
 	srv.AddClient(client)
 	sess := srv.sessionManager.CreateSession()
 	p1 := sess.NewPeer(1, client)
-	srv.sessionManager.AddPeer(sess, p1)
+	if err := srv.sessionManager.AddPeer(sess, p1); err != nil {
+		t.Fatalf("AddPeer: %v", err)
+	}
 
 	// body = [srcPeerID=1][dstCount=1 u16 LE][dstPeerIDs=[1]][dataLen u16 LE]
 	//        [head (0 bytes)][record (15 bytes)]
@@ -987,7 +985,9 @@ func TestHandleProxyDataShortBody(t *testing.T) {
 	srv.AddClient(client)
 	sess := srv.sessionManager.CreateSession()
 	p1 := sess.NewPeer(1, client)
-	srv.sessionManager.AddPeer(sess, p1)
+	if err := srv.sessionManager.AddPeer(sess, p1); err != nil {
+		t.Fatalf("AddPeer: %v", err)
+	}
 
 	srv.dispatchMessage(client, protocol.MsgProxy, []byte{0x01, 0x02})
 	srv.dispatchMessage(client, protocol.MsgProxy, []byte{0x01, 0x00, 0x00})
@@ -2218,12 +2218,7 @@ func TestProxyRelayUnhandledInnerTypeReachesEveryone(t *testing.T) {
 			inner = append(inner, 0x02)
 			head := append([]byte{protocol.MsgPeer}, peerEnvelope(inner...)...)
 
-			record := make([]byte, proxyRecordSize)
-			body := []byte{0x01, 0x02, 0x00, 0x01, 0x02} // src 1, dstCount 2, dsts 1 and 2
-			body = binary.LittleEndian.AppendUint16(body, uint16(len(head)+2*proxyRecordSize))
-			body = append(body, head...)
-			body = append(body, record...)
-			body = append(body, record...)
+			body := proxyRelayBody(head)
 
 			c1.sent = nil
 			c2.sent = nil
@@ -2247,13 +2242,8 @@ func TestProxyRelayBarePeerMessageReachesEveryone(t *testing.T) {
 		srv, sess, c1, c2 := twoPeerServer(t)
 		sess.SetHostID(hostID)
 
-		record := make([]byte, proxyRecordSize)
 		head := []byte{protocol.MsgPeer}
-		body := []byte{0x01, 0x02, 0x00, 0x01, 0x02}
-		body = binary.LittleEndian.AppendUint16(body, uint16(len(head)+2*proxyRecordSize))
-		body = append(body, head...)
-		body = append(body, record...)
-		body = append(body, record...)
+		body := proxyRelayBody(head)
 
 		c1.sent = nil
 		c2.sent = nil
@@ -2319,4 +2309,28 @@ func TestHandlePeerJoinDeniedWithoutSession(t *testing.T) {
 	if len(client.sent) != 0 {
 		t.Errorf("unexpected traffic: %d messages", len(client.sent))
 	}
+}
+
+// observerClientSession is the state the observer tests start from: a server with
+// room for four observers, a client joined to session 1, and two recorded frames.
+func observerClientSession(t *testing.T) (*Server, *mockMsgClient, *session.Session) {
+	t.Helper()
+	srv := observerTestServer(t)
+	client := &mockMsgClient{}
+	sess := testSessionWithPeer(t, srv, client)
+	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xFE, 0x00, 0x00})
+	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xFE, 0x00, 0x00})
+	return srv, client, sess
+}
+
+// proxyRelayBody builds the PROXY body with source 1 and two destinations, 1 and
+// 2: the head followed by one 15-byte record per destination.
+func proxyRelayBody(head []byte) []byte {
+	record := make([]byte, proxyRecordSize)
+	body := []byte{0x01, 0x02, 0x00, 0x01, 0x02} // src 1, dstCount 2, dsts 1 and 2
+	body = binary.LittleEndian.AppendUint16(body, uint16(len(head)+2*proxyRecordSize))
+	body = append(body, head...)
+	body = append(body, record...)
+	body = append(body, record...)
+	return body
 }

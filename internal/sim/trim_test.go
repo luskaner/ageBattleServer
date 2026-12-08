@@ -3,6 +3,7 @@ package sim
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -334,8 +335,8 @@ func cropFixture(t *testing.T) string {
 	for _, name := range []string{mainLogName, secondaryLogName} {
 		body := "timestamp,src_host,src_port,dest_host,dest_port,msg_type,type_name,body_len,body_hex,data_b64\n"
 		for s := range 6 {
-			body += "2026-09-30T01:05:3" + string(rune('0'+s)) + "Z,127.0.0.1,15001,127.0.0.1,51001,0x0A,EndOfGameData,3,0a0000,AAAAAAAAAAA=\n"
-			body += "2026-09-30T01:05:3" + string(rune('0'+s)) + "Z,127.0.0.1,51001,127.0.0.1,15001,0x09,GameData,2,0900,AQID\n"
+			body += "2026-09-30T01:05:3" + strconv.Itoa(s) + "Z,127.0.0.1,15001,127.0.0.1,51001,0x0A,EndOfGameData,3,0a0000,AAAAAAAAAAA=\n"
+			body += "2026-09-30T01:05:3" + strconv.Itoa(s) + "Z,127.0.0.1,51001,127.0.0.1,15001,0x09,GameData,2,0900,AQID\n"
 		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)

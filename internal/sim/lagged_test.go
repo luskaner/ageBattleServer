@@ -51,12 +51,12 @@ func TestTheCommittedObserversAreLaggedUnderTheOriginalsRule(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, "metadata.json")); err != nil {
 			continue
 		}
-		cap, err := sim.Load(dir)
+		capture, err := sim.Load(dir)
 		if err != nil {
 			t.Fatalf("%s: %v", dir, err)
 		}
 		f := captureFacts{dir: dir}
-		for _, c := range cap.Conns {
+		for _, c := range capture.Conns {
 			for _, m := range c.Up {
 				switch m.Type {
 				case 0x1D:

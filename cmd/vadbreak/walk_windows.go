@@ -68,7 +68,7 @@ type systemInfo struct {
 
 func pageSize() uintptr {
 	var si systemInfo
-	procSystemInfo.Call(uintptr(unsafe.Pointer(&si)))
+	_, _, _ = procSystemInfo.Call(uintptr(unsafe.Pointer(&si)))
 	pageSize := uintptr(*(*uint32)(unsafe.Add(unsafe.Pointer(&si), 4)))
 	if pageSize == 0 {
 		return 4096
@@ -84,17 +84,17 @@ func pageSize() uintptr {
 // counters for this process have to come from kernel32 with cb set to the plain structure's
 // 72 bytes. The column benchpeer labels "commit / private" is therefore the commit charge.
 // The quota fields are a third figure again and are not this one.
-func commitChargeBytes(handle syscall.Handle) (uint64, bool) {
+func commitChargeBytes(handle syscall.Handle) (uint64, error) {
 	var pmc processMemoryCounters
 	pmc.cb = uint32(sizeOfProcessMemoryCounters)
-	ret, _, _ := procProcessMem.Call(uintptr(handle), uintptr(unsafe.Pointer(&pmc)), sizeOfProcessMemoryCounters)
+	ret, _, callErr := procProcessMem.Call(uintptr(handle), uintptr(unsafe.Pointer(&pmc)), sizeOfProcessMemoryCounters)
 	if ret == 0 {
-		return 0, false
+		return 0, fmt.Errorf("K32GetProcessMemoryInfo: %w", callErr)
 	}
 	if pmc.PagefileUsage == 0 {
-		return 0, false
+		return 0, errNoPrivateUsage
 	}
-	return uint64(pmc.PagefileUsage), true
+	return uint64(pmc.PagefileUsage), nil
 }
 
 // walk totals the committed and reserved-only bytes of a process's address space by
@@ -109,10 +109,10 @@ func walk(pid int) (*Report, error) {
 	if handle == 0 {
 		return nil, fmt.Errorf("OpenProcess(%d): %w", pid, err)
 	}
-	defer procCloseHandle.Call(handle)
+	defer func() { _, _, _ = procCloseHandle.Call(handle) }()
 
 	rep := &Report{PID: pid, PageSize: uint64(pageSize())}
-	if v, ok := commitChargeBytes(syscall.Handle(handle)); ok {
+	if v, err := commitChargeBytes(syscall.Handle(handle)); err == nil {
 		rep.CommitChargeBytes = v
 		rep.CommitChargeKnown = true
 	}

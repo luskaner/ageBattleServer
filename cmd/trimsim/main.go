@@ -30,7 +30,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,7 +53,7 @@ func main() {
 	args := flag.Args()
 
 	if err := run(*inspect, *trim, *out, *keep, *why, *verify, *report, *bucket, args); err != nil {
-		fmt.Fprintln(os.Stderr, "trimsim:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "trimsim:", err)
 		os.Exit(1)
 	}
 }
@@ -182,32 +182,32 @@ func inspectCapture(dir string, bucket time.Duration) error {
 	if bucket <= 0 {
 		bucket = 10 * time.Second
 	}
-	cap, err := sim.Load(dir)
+	capture, err := sim.Load(dir)
 	if err != nil {
 		return err
 	}
-	origin := cap.Origin()
+	origin := capture.Origin()
 	fmt.Printf("capture %s\n", filepath.Base(dir))
-	fmt.Printf("  truth      : %s writer=%s\n", cap.Reference.File, cap.Reference.Writer)
-	fmt.Printf("  other side : %s writer=%s\n", cap.Other.File, cap.Other.Writer)
-	fmt.Printf("  commands   : ours   %s\n", strings.Join(cap.Args(), " "))
-	fmt.Printf("               truth  %s\n", strings.Join(cap.Reference.Args, " "))
-	if t := cap.Trim(); t != nil {
+	fmt.Printf("  truth      : %s writer=%s\n", capture.Reference.File, capture.Reference.Writer)
+	fmt.Printf("  other side : %s writer=%s\n", capture.Other.File, capture.Other.Writer)
+	fmt.Printf("  commands   : ours   %s\n", strings.Join(capture.Args(), " "))
+	fmt.Printf("               truth  %s\n", strings.Join(capture.Reference.Args, " "))
+	if t := capture.Trim(); t != nil {
 		fmt.Printf("  TRIMMED    : %s kept from %s (%s dropped), verified=%d\n", t.KeptSpan, t.KeptFrom, t.Dropped, len(t.Verified))
 	}
-	for _, n := range cap.Notes {
+	for _, n := range capture.Notes {
 		fmt.Printf("  note: %s\n", n)
 	}
 	if origin.IsZero() {
 		return fmt.Errorf("%s has no client message with a timestamp, so it has no timeline to inspect", dir)
 	}
-	span := lastMoment(cap.Conns).Sub(origin)
+	span := lastMoment(capture.Conns).Sub(origin)
 	fmt.Printf("  timeline   : %s long, from %s\n", span.Round(time.Second), origin.Format(time.RFC3339))
 
 	// The control messages first, at their own moments: the crop point has to be
 	// after the last of them, and they are the ones a crop is not allowed to lose.
 	fmt.Println("  control messages (the ones no crop may lose):")
-	for _, c := range cap.Conns {
+	for _, c := range capture.Conns {
 		role := "player"
 		if sim.IsObserver(c) {
 			role = "OBSERVER"
@@ -227,7 +227,7 @@ func inspectCapture(dir string, bucket time.Duration) error {
 	}
 
 	type cell struct{ up, down map[byte]int }
-	for _, c := range cap.Conns {
+	for _, c := range capture.Conns {
 		role := "player"
 		if sim.IsObserver(c) {
 			role = "OBSERVER"
@@ -255,7 +255,7 @@ func inspectCapture(dir string, bucket time.Duration) error {
 		for k := range buckets {
 			keys = append(keys, k)
 		}
-		sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+		slices.Sort(keys)
 		for _, k := range keys {
 			cu := buckets[k]
 			if len(cu.up) == 0 && len(cu.down) == 0 {
@@ -279,7 +279,7 @@ func renderCounts(m map[byte]int) string {
 	for k := range m {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	slices.Sort(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, fmt.Sprintf("0x%02X x%d", k, m[k]))

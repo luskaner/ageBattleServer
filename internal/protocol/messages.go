@@ -339,12 +339,13 @@ func (m *GameDataMessage) IsReplayData() bool {
 	return m.InnerType == 0xFE
 }
 
-// The six messages below (0x07 GameVoice, 0x08 MultiGameData, 0x0B Nudge,
-// 0x0C RouteCheck, 0x0D Seek, 0x0E SeekResponse) have parsers and serializers
-// exercised by the round-trip tests, but the dispatcher has no case for any of
-// them: they are only ever logged as an unknown message type. The server
-// therefore has no handler for them, and these definitions exist to document the
-// wire format, not because anything sends or receives them.
+// GameVoiceMessage and the five messages below it (0x07 GameVoice, 0x08
+// MultiGameData, 0x0B Nudge, 0x0C RouteCheck, 0x0D Seek, 0x0E SeekResponse) have
+// parsers and serializers exercised by the round-trip tests, but the dispatcher
+// has no case for any of them: they are only ever logged as an unknown message
+// type. The server therefore has no handler for them, and these definitions
+// exist to document the wire format, not because anything sends or receives
+// them.
 type GameVoiceMessage struct {
 	VoiceData []byte
 }

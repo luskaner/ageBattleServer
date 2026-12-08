@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -127,15 +128,13 @@ type Config struct {
 type EphemeralPorts uint8
 
 const (
-	// EphemeralNone names no transport: every listen port comes from the config.
-	EphemeralNone EphemeralPorts = 0
 	// EphemeralBS is the bsPort (RLink) transport.
 	EphemeralBS EphemeralPorts = 1 << 0
 	// EphemeralWS is the webSocketPort transport.
 	EphemeralWS EphemeralPorts = 1 << 1
 	// EphemeralBoth is every game transport, which is what a replay of a capture
 	// with both asks for.
-	EphemeralBoth EphemeralPorts = EphemeralBS | EphemeralWS
+	EphemeralBoth = EphemeralBS | EphemeralWS
 	// EphemeralOOB is the outOfBandPort listener. It is not a game transport and
 	// EphemeralBoth leaves it out: a capture replay never asks for it, a test of
 	// the ping responder does.
@@ -322,8 +321,8 @@ func (s *Server) Start(ctx context.Context) error {
 	var started []func()
 	rollback := func() {
 		cancel()
-		for i := len(started) - 1; i >= 0; i-- {
-			started[i]()
+		for _, s := range slices.Backward(started) {
+			s()
 		}
 		s.running.Store(false)
 		// mainLoop was never started, so this is the only closer of done.
@@ -657,14 +656,15 @@ type ClientConn interface {
 	OverrideSilentTimeout(d time.Duration)
 	SetObserver(v bool)
 	IsObserver() bool
-	// SetPeerIdentifier/PeerIdentifier are the connection's observer identity, the
-	// u64 the observer list is keyed on (session.PeerConnection has the argument
-	// and the addresses).
+	// SetPeerIdentifier sets the connection's observer identity, the u64 the
+	// observer list is keyed on (session.PeerConnection has the argument and the
+	// addresses). PeerIdentifier returns it.
 	SetPeerIdentifier(v uint64)
 	PeerIdentifier() uint64
-	// setClientMessageVersion/ClientMessageVersion are the connection's announced
-	// client message version, written from the LobbyConnect and read by the
-	// observer end-of-game marker (session.PeerConnection has the addresses).
+	// setClientMessageVersion sets the connection's announced client message
+	// version, written from the LobbyConnect and read by the observer end-of-game
+	// marker; ClientMessageVersion returns it (session.PeerConnection has the
+	// addresses).
 	setClientMessageVersion(v uint16)
 	ClientMessageVersion() uint16
 }

@@ -62,11 +62,11 @@ func upgradeHeaders(b []byte) (status string, names []string, ok bool) {
 	if !bytes.HasPrefix(b, []byte("HTTP/1.")) {
 		return "", nil, false
 	}
-	end := bytes.Index(b, []byte("\r\n\r\n"))
-	if end < 0 {
+	before, _, ok := bytes.Cut(b, []byte("\r\n\r\n"))
+	if !ok {
 		return "", nil, false
 	}
-	lines := strings.Split(string(b[:end]), "\r\n")
+	lines := strings.Split(string(before), "\r\n")
 	if len(lines) == 0 {
 		return "", nil, false
 	}
@@ -86,11 +86,11 @@ func upgradeHeaders(b []byte) (status string, names []string, ok bool) {
 // headerValue returns the value of one header, case-insensitively, and whether it
 // was there.
 func headerValue(b []byte, name string) (string, bool) {
-	end := bytes.Index(b, []byte("\r\n\r\n"))
-	if end < 0 {
+	before, _, ok := bytes.Cut(b, []byte("\r\n\r\n"))
+	if !ok {
 		return "", false
 	}
-	for _, line := range strings.Split(string(b[:end]), "\r\n")[1:] {
+	for _, line := range strings.Split(string(before), "\r\n")[1:] {
 		k, v, found := strings.Cut(line, ":")
 		if found && strings.EqualFold(strings.TrimSpace(k), name) {
 			return strings.TrimSpace(v), true

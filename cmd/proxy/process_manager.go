@@ -41,13 +41,14 @@ type ProcessManager struct {
 	readyTimeout time.Duration
 }
 
-// NewProcessManager creates a new manager for running child processes
 // Args1 and Args2 are the exact command lines handed to each child. They are
 // recorded in the capture metadata so a simulation test can rebuild the same
 // server: -simulationPeriod, -pageSize and friends change behaviour, so a test
 // that guessed them would be testing a configuration nobody ever ran.
 func (pm *ProcessManager) Args1() []string { return pm.args1 }
 func (pm *ProcessManager) Args2() []string { return pm.args2 }
+
+// NewProcessManager creates a new manager for running child processes.
 func NewProcessManager(cfg Config, passedArgs []string, logOut io.Writer) *ProcessManager {
 	var args1 []string
 	if cfg.Exe1ExtraArgs != "" {

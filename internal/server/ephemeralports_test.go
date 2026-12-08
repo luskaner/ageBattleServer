@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"net"
 	"testing"
 )
@@ -69,8 +68,7 @@ func TestEphemeralListenPortsBindTwoDistinctPorts(t *testing.T) {
 	if bs, ws := srv.BoundPorts(); bs != 0 || ws != 0 {
 		t.Fatalf("BoundPorts before Start = %d/%d, want 0/0: a port that is not bound yet is not one to dial", bs, ws)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	if err := srv.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -105,21 +103,7 @@ func TestEphemeralListenPortsBindTwoDistinctPorts(t *testing.T) {
 // own either, and a literal low port is not bindable everywhere: on Linux any port
 // under 1024 needs privileges the test does not have.
 func TestEphemeralOutOfBandPortBindsAnOSAssignedPort(t *testing.T) {
-	silenceLogger()
-	srv, err := New(&Config{
-		EphemeralListenPorts: EphemeralOOB,
-		SimulationPeriod:     125,
-		LogLevel:             "none",
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if err := srv.Start(ctx); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	defer func() { _ = srv.Stop() }()
+	srv := startEphemeralServer(t, EphemeralOOB)
 
 	if srv.oobListener == nil {
 		t.Fatal("a server asked for an OS-assigned out-of-band port built no out-of-band listener")
@@ -146,21 +130,7 @@ func TestEphemeralOutOfBandPortBindsAnOSAssignedPort(t *testing.T) {
 // operator did not ask for it, and it is a set rather than a switch precisely so
 // that asking for the WebSocket port says nothing about the bs one.
 func TestBoundPortsIsZeroForATransportThatIsOff(t *testing.T) {
-	silenceLogger()
-	srv, err := New(&Config{
-		EphemeralListenPorts: EphemeralBS,
-		SimulationPeriod:     125,
-		LogLevel:             "none",
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if err := srv.Start(ctx); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	defer func() { _ = srv.Stop() }()
+	srv := startEphemeralServer(t, EphemeralBS)
 
 	bs, ws := srv.BoundPorts()
 	t.Logf("bsPort OS-assigned, webSocketPort not configured: BoundPorts = %d/%d", bs, ws)
@@ -198,8 +168,7 @@ func TestBoundPortsReportsAConfiguredPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	if err := srv.Start(ctx); err != nil {
 		t.Skipf("Start could not bind the configured bsPort %d: %v. Something else on this machine owns it, which is "+
 			"not what this test is about", configured, err)
@@ -220,20 +189,7 @@ func TestBoundPortsReportsAConfiguredPort(t *testing.T) {
 // TestBoundPortsIsZeroAfterStop covers N-13: a port the server stopped
 // listening on is not a port a caller can dial.
 func TestBoundPortsIsZeroAfterStop(t *testing.T) {
-	silenceLogger()
-	srv, err := New(&Config{
-		EphemeralListenPorts: EphemeralBoth,
-		SimulationPeriod:     125,
-		LogLevel:             "none",
-	})
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	if err := srv.Start(ctx); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
+	srv := startEphemeralServer(t, EphemeralBoth)
 	if bs, ws := srv.BoundPorts(); bs == 0 || ws == 0 {
 		t.Fatalf("BoundPorts after Start = %d/%d, want two real ports", bs, ws)
 	}
@@ -257,4 +213,24 @@ func itoa(v int) string {
 		v /= 10
 	}
 	return string(b[i:])
+}
+
+// startEphemeralServer starts a server that takes OS-assigned ports for the named
+// transports, and stops it at the end of the test.
+func startEphemeralServer(t *testing.T, ports EphemeralPorts) *Server {
+	t.Helper()
+	silenceLogger()
+	srv, err := New(&Config{
+		EphemeralListenPorts: ports,
+		SimulationPeriod:     125,
+		LogLevel:             "none",
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	if err := srv.Start(t.Context()); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = srv.Stop() })
+	return srv
 }

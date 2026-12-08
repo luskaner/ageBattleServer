@@ -75,17 +75,7 @@ func TestBindRollsBackOnFailure(t *testing.T) {
 // TestStartRequiresBind covers N-18: Start must not bind a second time. The
 // listener set is opened once by Bind, and Start only blocks.
 func TestStartRequiresBind(t *testing.T) {
-	dir := t.TempDir()
-	cfg := Config{
-		ProxyHost:        "127.0.0.1",
-		ProxyPort:        0,
-		MainLogPath:      filepath.Join(dir, MainLogName),
-		SecondaryLogPath: filepath.Join(dir, SecondaryLogName),
-	}
-	main := NewCSVLogger(cfg.MainLogPath)
-	defer func() { _ = main.Close() }()
-	secondary := NewCSVLogger(cfg.SecondaryLogPath)
-	defer func() { _ = secondary.Close() }()
+	cfg, main, secondary := newCaptureTestConfig(t)
 
 	s, err := NewTCPProxyServer(cfg, main, secondary)
 	if err != nil {

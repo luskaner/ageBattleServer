@@ -242,18 +242,8 @@ func newSweepFixture(peers, observers int) *sweepFixture {
 // session tick. Nothing here sleeps, which is what makes 4096 ticks of a
 // 32-peer match cost milliseconds.
 func (d *sweepFixture) tick(tick int) {
-	binary.LittleEndian.PutUint16(d.upload, uint16(len(d.upload)-2))
-	for off := 2; off < len(d.upload); off++ {
-		d.upload[off] = byte(tick)
-	}
-	for off := 0; off < len(d.checksum); off += 8 {
-		binary.LittleEndian.PutUint32(d.checksum[off:], uint32(tick*16))
-		binary.LittleEndian.PutUint32(d.checksum[off+4:], uint32(tick))
-	}
-	for i := range d.players {
-		d.s.QueueGameData(byte(i+1), d.upload)
-		d.s.QueueChecksumEntries(byte(i+1), d.checksum)
-	}
+	fillTickFixtures(d.upload, d.checksum, tick)
+	queueTickFixtures(d.s, len(d.players), d.upload, d.checksum)
 	body, notices := d.s.PopAckTick()
 	if body != nil {
 		d.s.SendToAll(protocol.MsgEndOfGameData, body)
@@ -346,16 +336,16 @@ type sweepReading struct {
 // The real figure is the live blocks' capacity, because the frames of a block are
 // sub-slices of that block's buffer: a frame's own cap is the rest of its block
 // and summing it would count the same bytes once per frame.
-func storeFootprint(r *Replay) (charged, real int) {
+func storeFootprint(r *Replay) (charged, realBytes int) {
 	for i := range r.frames {
 		charged += len(r.frames[i].Body) + frameOverhead
 	}
 	for _, b := range r.blocks {
-		real += cap(b)
+		realBytes += cap(b)
 	}
-	real += cap(r.frames) * frameHeaderBytes
-	real += cap(r.blockAt) * 8 // one int per live block
-	return charged, real
+	realBytes += cap(r.frames) * frameHeaderBytes
+	realBytes += cap(r.blockAt) * 8 // one int per live block
+	return charged, realBytes
 }
 
 // runSweepPoint builds one point and measures it: the store's block count and
@@ -370,9 +360,9 @@ func runSweepPoint(p sweepPoint, observers int) sweepReading {
 	var peakRetained, peakCharged, peakStore int
 	for range peerSweepPeakScan {
 		d.tick(d.ticks)
-		charged, real := storeFootprint(d.s.replay)
-		if real > peakStore {
-			peakRetained, peakCharged, peakStore = d.s.replay.Retained(), charged, real
+		charged, realBytes := storeFootprint(d.s.replay)
+		if realBytes > peakStore {
+			peakRetained, peakCharged, peakStore = d.s.replay.Retained(), charged, realBytes
 		}
 	}
 
@@ -898,5 +888,27 @@ func TestObserversAreNotPeers(t *testing.T) {
 			"subslice of frames the store already holds (Replay.GetFrames), and sends them: an allocation here "+
 			"is a copy of the replay per observer per tick",
 			peerSweepObservers, got, observerAllocBudget)
+	}
+}
+
+// fillTickFixtures rewrites the upload and checksum fixtures for one tick. The
+// upload carries a byte that moves every tick, so no two frames are ever the same
+// bytes and nothing downstream can be sharing one buffer.
+func fillTickFixtures(upload, checksum []byte, tick int) {
+	binary.LittleEndian.PutUint16(upload, uint16(len(upload)-2))
+	for off := 2; off < len(upload); off++ {
+		upload[off] = byte(tick)
+	}
+	for off := 0; off < len(checksum); off += 8 {
+		binary.LittleEndian.PutUint32(checksum[off:], uint32(tick*16))
+		binary.LittleEndian.PutUint32(checksum[off+4:], uint32(tick))
+	}
+}
+
+// queueTickFixtures hands the fixtures to every player, one entry each.
+func queueTickFixtures(s *Session, players int, upload, checksum []byte) {
+	for i := range players {
+		s.QueueGameData(byte(i+1), upload)
+		s.QueueChecksumEntries(byte(i+1), checksum)
 	}
 }

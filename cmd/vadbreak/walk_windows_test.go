@@ -38,11 +38,11 @@ func TestCommitChargeIsTheFigureBenchpeerReports(t *testing.T) {
 	if h == 0 {
 		t.Fatalf("OpenProcess(self): %v", err)
 	}
-	defer procCloseHandle.Call(h)
+	defer func() { _, _, _ = procCloseHandle.Call(h) }()
 
-	got, ok := commitChargeBytes(syscall.Handle(h))
-	if !ok {
-		t.Fatal("commit charge reported as unavailable for this process")
+	got, err := commitChargeBytes(syscall.Handle(h))
+	if err != nil {
+		t.Fatalf("commit charge reported as unavailable for this process: %v", err)
 	}
 	// A Go test binary is tens of megabytes of committed memory, and a quota field would
 	// be well under one. The bound is loose on purpose: what it rules out is the wrong

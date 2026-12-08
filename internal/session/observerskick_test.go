@@ -42,9 +42,6 @@ import (
 // The number only decides how long a REGRESSION takes to report itself.
 const observerKickReturnBound = 2 * time.Second
 
-// observerKickPoll is the gap between two checks of the tick's completion.
-const observerKickPoll = 2 * time.Millisecond
-
 // kickConn is a PeerConnection that closes the way the two transports close:
 // straight back into the session, through the chain
 //

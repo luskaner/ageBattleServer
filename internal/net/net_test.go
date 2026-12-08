@@ -189,7 +189,7 @@ func TestUDPBroadcasterSendsDatagram(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListenUDP: %v", err)
 	}
-	defer receiver.Close()
+	defer func() { _ = receiver.Close() }()
 
 	want := []byte{0x21, 0xAA, 0xBB}
 	b := NewUDPBroadcaster([]uint{uint(receiver.LocalAddr().(*net.UDPAddr).Port)}, func(uint) [][]byte {

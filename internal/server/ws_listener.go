@@ -57,8 +57,7 @@ func (h *wsEventHandler) OnClose(socket *gws.Conn, err error) {
 	// look like a failing transport. gws reports a received close frame as a
 	// CloseError, so its normal codes are not errors either.
 	normalClose := false
-	var closeErr *gws.CloseError
-	if errors.As(err, &closeErr) {
+	if closeErr, ok := errors.AsType[*gws.CloseError](err); ok {
 		switch closeErr.Code {
 		case 1000, 1001, 1005:
 			normalClose = true

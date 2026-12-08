@@ -42,7 +42,7 @@ import (
 // The tick at the recorded simulation period is INVISIBLE to a wall-clock profile,
 // and the arithmetic is the reason, not a guess. 125 ms is eight ticks a second
 // (SESSION-JOURNAL.md 38.1) and a tick measured 20,932 ns at 32 peers, so a window of
-// profileServerSeconds holds profileServerSeconds x 8 ticks, and at four peers that
+// profileServerDuration holds profileServerDuration x 8 ticks, and at four peers that
 // is:
 //
 //	3 s x 8 ticks x ~3.2 us = ~77 us of tick in 3 s of wall clock, which is 0,0026%
@@ -61,9 +61,9 @@ import (
 // profileServerClients is how many real TCP clients join. Four is a full AoE2DE game.
 const profileServerClients = 4
 
-// profileServerSeconds is the wall-clock length of the run. Three seconds is 24
+// profileServerDuration is the wall-clock length of the run. Three seconds is 24
 // ticks at the recorded period.
-const profileServerSeconds = 3 * time.Second
+const profileServerDuration = 3 * time.Second
 
 // profileServerUploadsPerTick is how many 0xFE game-data pages each client queues
 // per client-side interval. One, so the tick's input is the shape the 37's sweep
@@ -78,7 +78,7 @@ const profileServerSimulationPeriod = 125
 
 // profileServerMaxFrames is the ceiling on frames one client's reader will drain, so
 // a miscount upstream cannot turn into an unbounded loop. It is generous against the
-// real count: at 8 ticks a second over profileServerSeconds each client receives
+// real count: at 8 ticks a second over profileServerDuration each client receives
 // about 24 acks plus its echoes, so this is two orders of magnitude of headroom.
 const profileServerMaxFrames = 20000
 
@@ -94,7 +94,7 @@ const profileCPUHz = 1000
 //
 // This workload is nearly idle and the measurement says so: four clients at the
 // recorded period, each uploading one page a tick, produce about 54 samples over
-// profileServerSeconds, which is 54 ms of CPU in three seconds of wall clock, or
+// profileServerDuration, which is 54 ms of CPU in three seconds of wall clock, or
 // 1,8% of one core. There is no honest way to raise that without turning this file
 // into the load test that internal/server/load_test.go already is, and a load test
 // is not what is being asked for.
@@ -145,8 +145,8 @@ func TestServerRunningProfile(t *testing.T) {
 
 	srv := startServer(t, &Config{
 		EphemeralListenPorts: EphemeralBS,
-		SimulationPeriod:    profileServerSimulationPeriod,
-		LogLevel:            "none",
+		SimulationPeriod:     profileServerSimulationPeriod,
+		LogLevel:             "none",
 	})
 	port := srv.bsListener.GetPort()
 	if port == 0 {
@@ -212,7 +212,7 @@ func TestServerRunningProfile(t *testing.T) {
 
 	t.Logf("%d clients, %d ms at -simulationPeriod %d: %d frames drained, goroutines %d with no client, %d with "+
 		"them, %d after the window; %s, %s and the goroutine, mutex and block profiles written",
-		len(clients), profileServerSeconds.Milliseconds(), profileServerSimulationPeriod,
+		len(clients), profileServerDuration.Milliseconds(), profileServerSimulationPeriod,
 		framesAfter-framesBefore, gorZero, gorBefore, gorAfter, filepath.Base(cpuPath), filepath.Base(afterPath))
 
 	// The run has to have done the three things that make its numbers mean anything.
@@ -220,7 +220,7 @@ func TestServerRunningProfile(t *testing.T) {
 		t.Errorf("the clients drained %d frames in %d ms, under the %d that %d clients at %d ticks a second cannot "+
 			"avoid. The server either never ticked or never answered, and both the cpu profile and the goroutine "+
 			"profile above are then of a server that sat there",
-			framesAfter-framesBefore, profileServerSeconds.Milliseconds(), profileServerClients,
+			framesAfter-framesBefore, profileServerDuration.Milliseconds(), profileServerClients,
 			profileServerClients, 1000/profileServerSimulationPeriod)
 	}
 	profileAssertSamples(t, cpuPath)
@@ -238,7 +238,7 @@ func TestServerRunningProfile(t *testing.T) {
 	}
 }
 
-// profileServerCPU drives the clients under a CPU profile for profileServerSeconds
+// profileServerCPU drives the clients under a CPU profile for profileServerDuration
 // and returns the profile's path.
 //
 // Each client is driven from its OWN goroutine on purpose: with one goroutine
@@ -257,7 +257,7 @@ func profileServerCPU(t *testing.T, dir string, clients []*profileClient) string
 	if err := pprof.StartCPUProfile(f); err != nil {
 		t.Fatalf("StartCPUProfile: %v", err)
 	}
-	deadline := time.Now().Add(profileServerSeconds)
+	deadline := time.Now().Add(profileServerDuration)
 	interval := time.Duration(profileServerSimulationPeriod) * time.Millisecond
 	var wg sync.WaitGroup
 	for _, c := range clients {
@@ -326,7 +326,7 @@ func (c *profileClient) startReader() {
 // counted, and the counts are what the driver asserts on.
 func (c *profileClient) read() {
 	for c.frames.Load() < profileServerMaxFrames {
-		_ = c.conn.SetReadDeadline(time.Now().Add(2 * profileServerSeconds))
+		_ = c.conn.SetReadDeadline(time.Now().Add(2 * profileServerDuration))
 		var lenBuf [2]byte
 		if _, err := io.ReadFull(c.rd, lenBuf[:]); err != nil {
 			return

@@ -430,8 +430,7 @@ func TestAddClientAfterStopDoesNotPanic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New error: %v", err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	if err := srv.Start(ctx); err != nil {
 		t.Fatalf("Start error: %v", err)
 	}

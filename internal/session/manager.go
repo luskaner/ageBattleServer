@@ -11,7 +11,9 @@ import (
 // session map: its last connection closed after the caller was handed it.
 var ErrSessionErased = errors.New("session was erased")
 
-// SessionKey identifies a session by the pair (titleID, sessionID).
+// SessionKey identifies a session by the pair (titleID, sessionID). The name
+// keeps the package prefix on purpose: a Key method on Session already exists.
+// noinspection GoNameStartsWithPackageName
 //
 // The session map is an ordered tree keyed on that pair, and its comparator puts
 // titleID first, compared as a **signed** 16-bit value. Keying by sessionID alone

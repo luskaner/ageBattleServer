@@ -33,9 +33,9 @@ const (
 	// PeerHeaderLen is the size of the PEERHEADER block.
 	PeerHeaderLen = 15
 
-	// Inner message types inside a PeerMessage. This numbering is separate
-	// from the top-level one: inner 9 is a GameData, and it has nothing to do
-	// with the top-level 0x09.
+	// PeerMsgRequestJoin starts the inner message types inside a PeerMessage.
+	// This numbering is separate from the top-level one: inner 9 is a GameData,
+	// and it has nothing to do with the top-level 0x09.
 	PeerMsgRequestJoin       = 2
 	PeerMsgIntegrityCheck    = 3
 	PeerMsgRequestJoinDenied = 5

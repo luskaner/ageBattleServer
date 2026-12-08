@@ -520,19 +520,15 @@ func TestClientSilentTimeout(t *testing.T) {
 	for _, tc := range silentTimeoutCases {
 		t.Run(tc.name, func(t *testing.T) {
 			client := NewClient(&mockNetConn{}, &recordingHost{})
-			base := time.Now()
-			client.mu.Lock()
-			client.lastSeen = base
-			client.mu.Unlock()
-			if tc.override > 0 {
-				client.OverrideSilentTimeout(tc.override)
-			}
-			for _, p := range tc.probes {
-				client.Process(100, base.Add(p.after))
-				if got := clientClosed(client); got != p.closed {
-					t.Fatalf("closed at %v = %v, want %v", p.after, got, p.closed)
-				}
-			}
+			runSilentTimeoutProbes(t, tc,
+				func(at time.Time) {
+					client.mu.Lock()
+					client.lastSeen = at
+					client.mu.Unlock()
+				},
+				client.OverrideSilentTimeout,
+				func(at time.Time) { client.Process(100, at) },
+				func() bool { return clientClosed(client) })
 		})
 	}
 }
@@ -542,19 +538,15 @@ func TestWsClientSilentTimeout(t *testing.T) {
 	for _, tc := range silentTimeoutCases {
 		t.Run(tc.name, func(t *testing.T) {
 			wc := wsListenerOnlyClient(t)
-			base := time.Now()
-			wc.mu.Lock()
-			wc.lastSeen = base
-			wc.mu.Unlock()
-			if tc.override > 0 {
-				wc.OverrideSilentTimeout(tc.override)
-			}
-			for _, p := range tc.probes {
-				wc.Process(100, base.Add(p.after))
-				if got := wsClientClosed(wc); got != p.closed {
-					t.Fatalf("closed at %v = %v, want %v", p.after, got, p.closed)
-				}
-			}
+			runSilentTimeoutProbes(t, tc,
+				func(at time.Time) {
+					wc.mu.Lock()
+					wc.lastSeen = at
+					wc.mu.Unlock()
+				},
+				wc.OverrideSilentTimeout,
+				func(at time.Time) { wc.Process(100, at) },
+				func() bool { return wsClientClosed(wc) })
 		})
 	}
 }
@@ -739,5 +731,22 @@ func TestSendQueueOverflowUnderASessionLockDoesNotWedge(t *testing.T) {
 			t.Fatalf("PeerCount() = %d 3 s after the overflow, want 0", sess.PeerCount())
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// runSilentTimeoutProbes drives one silent-timeout case: it sets lastSeen to base,
+// applies the override, and checks the closed state after every probe.
+func runSilentTimeoutProbes(t *testing.T, tc silentTimeoutCase, setLastSeen func(time.Time), override func(time.Duration), process func(time.Time), closed func() bool) {
+	t.Helper()
+	base := time.Now()
+	setLastSeen(base)
+	if tc.override > 0 {
+		override(tc.override)
+	}
+	for _, p := range tc.probes {
+		process(base.Add(p.after))
+		if got := closed(); got != p.closed {
+			t.Fatalf("closed at %v = %v, want %v", p.after, got, p.closed)
+		}
 	}
 }

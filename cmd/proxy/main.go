@@ -17,18 +17,14 @@ func main() {
 
 	// Load configuration
 	cfg := loadConfig()
-	if bsPort > 0 {
-		cfg.ProxyPort = bsPort
-	} else {
-		// No -bsPort given (or 0): the proxy takes an OS-assigned port so it never
-		// collides with a fixed listener on the LAN. It is 0 here and becomes the
-		// real number at bind time below, before anything advertises it. Asking the
-		// OS for a number by binding ":0" and letting go would leave the port owned
-		// by nobody until the proxy binds it again, and on Windows a listener bind
-		// is exclusive: whatever takes it in that window keeps it and the capture
-		// dies before it records a frame.
-		cfg.ProxyPort = 0
-	}
+	// No -bsPort given (or 0): the proxy takes an OS-assigned port so it never
+	// collides with a fixed listener on the LAN. It is 0 here and becomes the real
+	// number at bind time below, before anything advertises it. Asking the OS for a
+	// number by binding ":0" and letting go would leave the port owned by nobody
+	// until the proxy binds it again, and on Windows a listener bind is exclusive:
+	// whatever takes it in that window keeps it and the capture dies before it
+	// records a frame.
+	cfg.ProxyPort = max(bsPort, 0)
 	if wsPort > 0 {
 		cfg.ProxyWSPort = wsPort
 	}
@@ -133,14 +129,14 @@ func main() {
 	// command lines each side was started with.
 	pm := NewProcessManager(cfg, passedArgs, logFile)
 	if roles, err := WriteRoles(captureDir, cfg.Exe1Path, cfg.Exe2Path, MainLogName, SecondaryLogName); err != nil {
-		fmt.Fprintf(logFile, "[IDENTITY] could not identify the binaries: %v\n", err)
+		_, _ = fmt.Fprintf(logFile, "[IDENTITY] could not identify the binaries: %v\n", err)
 	} else {
 		if err := WriteCaptureMeta(captureDir, roles, pm.Args1(), pm.Args2()); err != nil {
-			fmt.Fprintf(logFile, "[IDENTITY] could not write the capture metadata: %v\n", err)
+			_, _ = fmt.Fprintf(logFile, "[IDENTITY] could not write the capture metadata: %v\n", err)
 		}
-		fmt.Fprintf(logFile, "[CAPTURE] %s\n", DescribeCapture(captureDir, roles))
+		_, _ = fmt.Fprintf(logFile, "[CAPTURE] %s\n", DescribeCapture(captureDir, roles))
 		if roles.Warning != "" {
-			fmt.Fprintf(logFile, "[IDENTITY] WARNING: %s\n", roles.Warning)
+			_, _ = fmt.Fprintf(logFile, "[IDENTITY] WARNING: %s\n", roles.Warning)
 		}
 	}
 

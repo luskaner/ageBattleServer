@@ -24,7 +24,9 @@ func TestSecondaryCSVRecordsBothDirectionsOfTarget2(t *testing.T) {
 	// client -> Target 2, the direction that used to be missing.
 	l.LogSecondary("10.0.0.5", 44444, "127.0.0.1", 15001, []byte{0xBB, 0x02})
 
-	l.Close()
+	if err := l.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
 	waitForCSV(t, path, 2)
 
 	f, err := os.Open(path)
@@ -83,13 +85,13 @@ func TestLogSecondarySignatureKeepsHostPortOrder(t *testing.T) {
 	path := filepath.Join(dir, "s.csv")
 	l := NewCSVLogger(path)
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		l.LogSecondary("1.2.3.4", 1111, "5.6.7.8", 2222, []byte{0x01})
-	}()
+	})
 	wg.Wait()
-	l.Close()
+	if err := l.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
 	waitForCSV(t, path, 1)
 
 	f, err := os.Open(path)

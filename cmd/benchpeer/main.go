@@ -35,6 +35,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -153,21 +154,21 @@ func main() {
 	)
 	flag.Parse()
 
-	runs, err := parseRuns(*binaries, *basePort)
+	runs, err := parseRuns(*binaries)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "benchpeer:", err)
+		_, _ = fmt.Fprintln(os.Stderr, "benchpeer:", err)
 		os.Exit(2)
 	}
 	if len(runs) == 0 {
-		fmt.Fprintln(os.Stderr, "benchpeer: -bin is required")
+		_, _ = fmt.Fprintln(os.Stderr, "benchpeer: -bin is required")
 		os.Exit(2)
 	}
 	if *repeat < 1 {
-		fmt.Fprintln(os.Stderr, "benchpeer: -repeat must be at least 1")
+		_, _ = fmt.Fprintln(os.Stderr, "benchpeer: -repeat must be at least 1")
 		os.Exit(2)
 	}
 	if *load && (*loadM < 1 || *loadP < 1 || *loadO < 0) {
-		fmt.Fprintln(os.Stderr, "benchpeer: -load needs -load-matches and -load-players of at least 1, and -load-observers of at least 0")
+		_, _ = fmt.Fprintln(os.Stderr, "benchpeer: -load needs -load-matches and -load-players of at least 1, and -load-observers of at least 0")
 		os.Exit(2)
 	}
 	spec := loadSpec{Enabled: *load, Matches: *loadM, Players: *loadP, Observers: *loadO}
@@ -189,8 +190,10 @@ func main() {
 	for i, r := range runs {
 		for rep := 0; rep < *repeat; rep++ {
 			run := r
-			run.BsPort = *basePort + 2*i
-			run.WsPort = run.BsPort + 1
+			if run.BsPort == 0 {
+				run.BsPort = *basePort + 2*i
+				run.WsPort = run.BsPort + 1
+			}
 			run.Args = expand(*extra, run)
 			all = append(all, measure(run, *window, *sample, *conns, *upgrades, spec))
 		}
@@ -200,23 +203,23 @@ func main() {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(all); err != nil {
-			fmt.Fprintln(os.Stderr, "benchpeer:", err)
+			_, _ = fmt.Fprintln(os.Stderr, "benchpeer:", err)
 			os.Exit(1)
 		}
 		return
 	}
-	printTable(summarise(all, *repeat))
+	printTable(summarise(all))
 }
 
 // parseRuns turns "-bin a.exe=ours:29001,b.exe=orig:29011" into settings. The
-// port is optional and defaults to being assigned from -base-port in order, so
-// the common case is just "-bin a.exe=ours,b.exe=orig".
-func parseRuns(spec string, base int) ([]settings, error) {
+// port is optional: a run without one gets the next pair from -base-port, which
+// main assigns, so the common case is just "-bin a.exe=ours,b.exe=orig".
+func parseRuns(spec string) ([]settings, error) {
 	if strings.TrimSpace(spec) == "" {
 		return nil, nil
 	}
 	var out []settings
-	for _, item := range strings.Split(spec, ",") {
+	for item := range strings.SplitSeq(spec, ",") {
 		item = strings.TrimSpace(item)
 		if item == "" {
 			continue
@@ -251,7 +254,7 @@ func parseInt(s string) (int, error) {
 // argument list so that no argument containing a space needs quoting here.
 func expand(tmpl string, s settings) []string {
 	var out []string
-	for _, a := range strings.Split(tmpl, ",") {
+	for a := range strings.SplitSeq(tmpl, ",") {
 		a = strings.TrimSpace(a)
 		if a == "" {
 			continue
@@ -318,7 +321,7 @@ func measure(s settings, window, sample time.Duration, conns, upgrades int, load
 	// median by which cluster got the majority, and that is a coin flip rather than a
 	// measurement. The samples are kept so the report can print the shape instead of
 	// one number standing in for it.
-	for i := 0; i < upgrades; i++ {
+	for range upgrades {
 		ms, err := handshake(s.WsPort)
 		if err != nil {
 			res.Note = strings.TrimSpace(res.Note + " upgrade: " + err.Error())
@@ -341,7 +344,7 @@ func measure(s settings, window, sample time.Duration, conns, upgrades int, load
 	// readable or it is not, and "0 threads" is not a reading any of these two
 	// binaries can produce.
 	threadsOK := false
-	if n, terr := threadCount(pid); terr != nil {
+	if n, terr := threadCount(); terr != nil {
 		res.Unavailable = append(res.Unavailable, "thread count: "+terr.Error())
 	} else {
 		threadsOK = true
@@ -382,7 +385,7 @@ func measure(s settings, window, sample time.Duration, conns, upgrades int, load
 	// sockets are deliberately silent after connecting, so what is measured is
 	// the cost of having a client connected and not of talking to it.
 	held := make([]net.Conn, 0, conns)
-	for i := 0; i < conns; i++ {
+	for range conns {
 		c, err := net.DialTimeout("tcp", addr(s.WsPort), 5*time.Second)
 		if err != nil {
 			res.Note = strings.TrimSpace(fmt.Sprintf("%s conns: only %d of %d opened: %v", res.Note, len(held), conns, err))
@@ -406,7 +409,7 @@ func measure(s settings, window, sample time.Duration, conns, upgrades int, load
 		res.PrivateMBPerConn = (mb(open.Private) - mb(after.Private)) / n
 		res.HandlesPerConn = float64(int(open.Handles)-int(after.Handles)) / n
 		if threadsOK {
-			if t2, terr := threadCount(pid); terr == nil {
+			if t2, terr := threadCount(); terr == nil {
 				res.ThreadsPerConn = (float64(t2) - res.IdleThreads) / n
 			}
 		}
@@ -574,7 +577,7 @@ func medianUs(v []int64) float64 {
 		return 0
 	}
 	c := append([]int64(nil), v...)
-	sort.Slice(c, func(i, j int) bool { return c[i] < c[j] })
+	slices.Sort(c)
 	n := len(c)
 	if n%2 == 1 {
 		return float64(c[n/2]) / 1000
@@ -606,7 +609,7 @@ type summary struct {
 
 // summarise groups by label. results arrive grouped by binary already, but
 // grouping on the label keeps it right if that ever changes.
-func summarise(rs []result, repeat int) []summary {
+func summarise(rs []result) []summary {
 	var order []string
 	byLabel := map[string][]result{}
 	for _, r := range rs {
@@ -730,26 +733,28 @@ func printTable(rs []summary) {
 		{"load messages (both directions)", "loadMessages"},
 		{"load errors", "loadErrors"},
 	}
-	head := fmt.Sprintf("%-34s", "MEDIAN of N repetitions")
+	var head strings.Builder
+	head.WriteString(fmt.Sprintf("%-34s", "MEDIAN of N repetitions"))
 	for _, r := range rs {
-		head += fmt.Sprintf("%26s", r.Label+" (N="+fmt.Sprint(r.Repeats)+")")
+		head.WriteString(fmt.Sprintf("%26s", r.Label+" (N="+fmt.Sprint(r.Repeats)+")"))
 	}
-	fmt.Println(head)
+	fmt.Println(head.String())
 	for _, row := range sec {
-		line := fmt.Sprintf("%-34s", row.name)
+		var line strings.Builder
+		line.WriteString(fmt.Sprintf("%-34s", row.name))
 		for _, r := range rs {
 			if row.key == "" {
-				line += fmt.Sprintf("%26s", "")
+				line.WriteString(fmt.Sprintf("%26s", ""))
 				continue
 			}
 			v := r.figures[row.key]
 			if math.IsNaN(v) {
-				line += fmt.Sprintf("%26s", "n/a")
+				line.WriteString(fmt.Sprintf("%26s", "n/a"))
 				continue
 			}
-			line += fmt.Sprintf("%26s", fmt.Sprintf("%.2f [%s]", v, r.ranges[row.key]))
+			line.WriteString(fmt.Sprintf("%26s", fmt.Sprintf("%.2f [%s]", v, r.ranges[row.key])))
 		}
-		fmt.Println(line)
+		fmt.Println(line.String())
 	}
 
 	// The upgrade samples, printed. A median of a bimodal distribution says which
@@ -765,7 +770,7 @@ func printTable(rs []summary) {
 			fmt.Printf("NOTE %s: %d upgrade samples taken; run with -json for them, -upgrades 1 -repeat 24 to fit them on a line\n", r.Label, len(s))
 			continue
 		}
-		sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
+		slices.Sort(s)
 		fmt.Printf("upgrade samples %-15s", r.Label+" (us):")
 		for _, v := range s {
 			fmt.Printf(" %d", v)
@@ -785,5 +790,3 @@ func printTable(rs []summary) {
 		}
 	}
 }
-
-func f(v float64) string { return fmt.Sprintf("%.2f", v) }

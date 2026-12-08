@@ -80,9 +80,9 @@ var originalPendingLists = map[string][]string{
 func TestTheOriginalNamesOnlyPeerOne(t *testing.T) {
 	for name, want := range originalPendingLists {
 		t.Run(name, func(t *testing.T) {
-			cap := loadCapture(t, name)
+			capture := loadCapture(t, name)
 			var got []string
-			for _, conn := range cap.Conns {
+			for _, conn := range capture.Conns {
 				lists := sim.PendingLists(conn.Down)
 				sort.Strings(lists)
 				got = append(got, strings.Join(lists, ", "))
@@ -111,18 +111,18 @@ func TestTheOriginalNamesOnlyPeerOne(t *testing.T) {
 // does not guess: see TestTheBsPortRefusalIsNotAttributed.
 func TestTheOriginalRefusedTheSecondPeerOfTheBsPortCapture(t *testing.T) {
 	const name = "testdata/2026-09-30_201122_c4e7c284ff1c"
-	cap, err := sim.Load(name)
+	capture, err := sim.Load(name)
 	if err != nil {
 		t.Skipf("the bsPort capture is not in this tree: %v", err)
 	}
-	if len(cap.Conns) != 2 {
-		t.Fatalf("this capture has two client connections, it has %d", len(cap.Conns))
+	if len(capture.Conns) != 2 {
+		t.Fatalf("this capture has two client connections, it has %d", len(capture.Conns))
 	}
 
 	// The client did send what the mechanism needs: a REQUESTJOIN for the second
 	// peer's global id, and an ADDPEER claiming peer 2 for that same id.
 	joined, added := map[uint64]bool{}, map[byte]uint64{}
-	for _, conn := range cap.Conns {
+	for _, conn := range capture.Conns {
 		for _, inner := range sim.RelayPeerMessages(conn.Up) {
 			switch inner.InnerType {
 			case protocol.PeerMsgRequestJoin:
@@ -154,7 +154,7 @@ func TestTheOriginalRefusedTheSecondPeerOfTheBsPortCapture(t *testing.T) {
 	}
 
 	// And the original still named one peer.
-	for _, conn := range cap.Conns {
+	for _, conn := range capture.Conns {
 		for _, list := range sim.PendingLists(conn.Down) {
 			if strings.HasPrefix(list, "[2") || strings.Contains(list, " 2]") {
 				t.Errorf("the original names a peer 2 in its 0x0A (%s), and the table's measurement says it does not", list)
@@ -177,7 +177,7 @@ func TestTheOriginalRefusedTheSecondPeerOfTheBsPortCapture(t *testing.T) {
 // requiring that the reason still be one of the two it can support.
 func TestTheBsPortRefusalIsNotAttributed(t *testing.T) {
 	const name = "testdata/2026-09-30_201122_c4e7c284ff1c"
-	cap, err := sim.Load(name)
+	capture, err := sim.Load(name)
 	if err != nil {
 		t.Skipf("the bsPort capture is not in this tree: %v", err)
 	}
@@ -189,7 +189,7 @@ func TestTheBsPortRefusalIsNotAttributed(t *testing.T) {
 	// on its own socket.
 	globalID, addPeerPort := uint64(0), 0
 	joinPort := map[uint64]int{}
-	for _, conn := range cap.Conns {
+	for _, conn := range capture.Conns {
 		for _, inner := range sim.RelayPeerMessages(conn.Up) {
 			switch inner.InnerType {
 			case protocol.PeerMsgRequestJoin:
@@ -230,8 +230,8 @@ func TestTheBsPortRefusalIsNotAttributed(t *testing.T) {
 func TestTheClientSendsRequestJoinAndAddPeerInsideItsRelays(t *testing.T) {
 	topLevelPeer, nested := 0, 0
 	for _, name := range committedCaptures(t) {
-		cap := loadCapture(t, name)
-		for _, conn := range cap.Conns {
+		capture := loadCapture(t, name)
+		for _, conn := range capture.Conns {
 			for _, m := range conn.Up {
 				if m.Type == protocol.MsgPeer {
 					topLevelPeer++
@@ -264,8 +264,8 @@ func TestTheClientSendsRequestJoinAndAddPeerInsideItsRelays(t *testing.T) {
 func TestTheFirstPeerMessagesAreCompressed(t *testing.T) {
 	compressed, plain, wouldBeMissed := 0, 0, 0
 	for _, name := range committedCaptures(t) {
-		cap := loadCapture(t, name)
-		for _, conn := range cap.Conns {
+		capture := loadCapture(t, name)
+		for _, conn := range capture.Conns {
 			for _, inner := range sim.RelayPeerMessages(conn.Up) {
 				if inner.Compressed {
 					compressed++
@@ -307,11 +307,11 @@ func isPeerType(b byte) bool {
 
 func loadCapture(t *testing.T, name string) *sim.Capture {
 	t.Helper()
-	cap, err := sim.Load("testdata/" + name)
+	capture, err := sim.Load("testdata/" + name)
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
-	return cap
+	return capture
 }
 
 var _ = strconv.Itoa

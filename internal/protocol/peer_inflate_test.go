@@ -30,6 +30,8 @@ func TestInflatePeerPayloadRoundTrip(t *testing.T) {
 func TestInflatePeerPayloadIsCappedAt65535(t *testing.T) {
 	inner := bytes.Repeat([]byte{0x5A, 0x01, 0x02}, 30000)
 	got := InflatePeerPayload(deflate(t, inner))
+	// The second half is a compile-time assertion about the constant.
+	//noinspection GoBoolExpressions
 	if len(got) != MaxInflatedPeerPayload || MaxInflatedPeerPayload != 65535 {
 		t.Fatalf("inflated %d bytes, want the 65535-byte cap", len(got))
 	}

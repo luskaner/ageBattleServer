@@ -233,12 +233,12 @@ func TestStripHandshakeKeepsTheBytesItRemoved(t *testing.T) {
 // ruleUpgradeResponse caught it on the first run and named the missing header,
 // which is exactly what a fixture is for.
 func TestFixtureUpgradeIsRFCDerived(t *testing.T) {
-	cap, err := Load("testdata/synthetic")
+	capture, err := Load("testdata/synthetic")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var saw bool
-	for _, c := range cap.Conns {
+	for _, c := range capture.Conns {
 		_, names, ok := upgradeHeaders(c.downHandshake)
 		if !ok {
 			continue

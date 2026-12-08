@@ -184,7 +184,7 @@ func counters(pid int) (counter, error) {
 // GetProcessHandleCount and K32GetProcessMemoryInfo and are read on every
 // sample. The handle figure is corroborated against the PowerShell reading of
 // the same process.
-func threadCount(int) (uint32, error) {
+func threadCount() (uint32, error) {
 	return 0, fmt.Errorf("no working route to a thread count on this machine: " +
 		"Thread32First refuses a correctly sized THREADENTRY32, and " +
 		"NtQuerySystemInformation's fill call returns STATUS_ACCESS_VIOLATION " +
@@ -208,7 +208,7 @@ func processCPUTime(pid int) ticks {
 	); r == 0 {
 		return 0
 	}
-	return ticks(uint64(kernel.toUint()) + uint64(user.toUint()))
+	return ticks(kernel.toUint() + user.toUint())
 }
 
 func systemCPUTime() systemTimes {
@@ -224,8 +224,6 @@ func systemCPUTime() systemTimes {
 	return systemTimes{idle: i, kernel: k, user: u, total: k + u}
 }
 
-
-
 func openProcess(pid int) (uintptr, error) {
 	h, _, err := procOpenProcess.Call(uintptr(processQueryInformation|processVMRead), 0, uintptr(pid))
 	if h == 0 {
@@ -236,7 +234,7 @@ func openProcess(pid int) (uintptr, error) {
 
 func closeHandle(h uintptr) {
 	if h != 0 && h != invalidHandleValue {
-		procCloseHandle.Call(h)
+		_, _, _ = procCloseHandle.Call(h)
 	}
 }
 

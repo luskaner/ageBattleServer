@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/binary"
 	"net"
 	"testing"
@@ -96,13 +95,7 @@ func TestReconnectWithUnknownSecretOnAJoinedConnectionIsClosed(t *testing.T) {
 // answers every 0x14; the 100-echo budget is only for connections with no
 // session at all.
 func TestObserverKeepsUnconditionalPingEcho(t *testing.T) {
-	srv := createTestServer(t)
-	srv.config.ObserverMax = 4
-	sess := srv.sessionManager.GetOrCreateSession(session.SessionKey{TitleID: 1, SessionID: 1})
-	sess.SetObserverConfig(4, 1)
-	sess.SetReconnectable(true)
-	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xfe, 0x00, 0x00})
-	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xfe, 0x00, 0x00})
+	srv, sess := observerSessionFixture(t)
 
 	observer := &mockMsgClient{}
 	body := make([]byte, 24)
@@ -172,13 +165,7 @@ func TestObserverWatchingTwoSessionsKeepsOneEntry(t *testing.T) {
 // TestStopObserveClosesTheConnection covers N-06: the original closes the
 // observing connection after removing the observer.
 func TestStopObserveClosesTheConnection(t *testing.T) {
-	srv := createTestServer(t)
-	srv.config.ObserverMax = 4
-	sess := srv.sessionManager.GetOrCreateSession(session.SessionKey{TitleID: 1, SessionID: 1})
-	sess.SetObserverConfig(4, 1)
-	sess.SetReconnectable(true)
-	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xfe, 0x00, 0x00})
-	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xfe, 0x00, 0x00})
+	srv, sess := observerSessionFixture(t)
 
 	observer := &mockMsgClient{}
 	body := make([]byte, 24)
@@ -294,8 +281,7 @@ func TestStartRollsBackListenersOnFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	if err := srv.Start(ctx); err == nil {
 		_ = srv.Stop()
 		_ = held.Close()
@@ -387,4 +373,18 @@ func TestChecksumFromANonMemberStillDispatchesTheNestedMessage(t *testing.T) {
 	if len(last) < 3 || last[2] != protocol.MsgLobbyPing {
 		t.Errorf("the nested 0x14 was not dispatched: %x", last)
 	}
+}
+
+// observerSessionFixture is the state these observer tests start from: a server
+// with room for four observers, and session 1 with one peer and two frames.
+func observerSessionFixture(t *testing.T) (*Server, *session.Session) {
+	t.Helper()
+	srv := createTestServer(t)
+	srv.config.ObserverMax = 4
+	sess := srv.sessionManager.GetOrCreateSession(session.SessionKey{TitleID: 1, SessionID: 1})
+	sess.SetObserverConfig(4, 1)
+	sess.SetReconnectable(true)
+	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xfe, 0x00, 0x00})
+	sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xfe, 0x00, 0x00})
+	return srv, sess
 }

@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"compress/gzip"
 	"os"
+	"runtime"
 	"runtime/pprof"
 	"testing"
-	"runtime"
 	"time"
 )
 
@@ -25,7 +25,7 @@ func TestSampleCountReadsValuesNotRecords(t *testing.T) {
 	// Three Sample records (field 2), each carrying value = [100, 1000].
 	for range 3 {
 		var sample bytes.Buffer
-		writeVarintField(&sample, 1, 7)  // location_id
+		writeVarintField(&sample, 1, 7)   // location_id
 		writeVarintField(&sample, 2, 100) // value[0] = samples
 		writeVarintField(&sample, 2, 1000)
 		writeLengthDelimited(&prof, 2, sample.Bytes())

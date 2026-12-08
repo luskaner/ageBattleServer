@@ -111,6 +111,8 @@ func WriteCaptureMeta(dir string, roles Roles, args1, args2 []string) error {
 	meta.Secondary.SHA256 = roles.Secondary.Exe.SHA256
 	meta.PrimaryArgs = args1
 	meta.SecondaryArgs = args2
+	// BuildCommit comes from -ldflags, so an unstamped build really is "dev".
+	//noinspection GoBoolExpressions
 	if BuildCommit == "dev" {
 		meta.Note = "built without -ldflags: commit unknown. Use scripts/deploy.ps1."
 	}

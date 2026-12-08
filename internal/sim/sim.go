@@ -351,7 +351,7 @@ func Load(dir string) (*Capture, error) {
 			metadataName, meta.FormatVersion)
 	}
 
-	cap := &Capture{Dir: dir, Meta: meta}
+	capture := &Capture{Dir: dir, Meta: meta}
 	primary := Side{File: mainLogName, Writer: meta.Primary.Writer, Args: meta.PrimaryArgs, SHA256: meta.Primary.SHA256, Exe: meta.Primary.ExePath}
 	secondary := Side{File: secondaryLogName, Writer: meta.Secondary.Writer, Args: meta.SecondaryArgs, SHA256: meta.Secondary.SHA256, Exe: meta.Secondary.ExePath}
 
@@ -359,55 +359,55 @@ func Load(dir string) (*Capture, error) {
 		if s.Writer != WriterOriginal {
 			continue
 		}
-		if cap.Reference.Writer == WriterOriginal {
+		if capture.Reference.Writer == WriterOriginal {
 			return nil, fmt.Errorf("both sides of %s say they are the original (%s and %s); a capture has one truth and this one is not identified", dir, primary.Writer, secondary.Writer)
 		}
-		cap.Reference = s
+		capture.Reference = s
 	}
-	if cap.Reference.Writer != WriterOriginal {
+	if capture.Reference.Writer != WriterOriginal {
 		return nil, fmt.Errorf("no side of %s is identified as the original (primary.writer=%q secondary.writer=%q): there is no truth to compare against, so this capture cannot be used. It is refused rather than passed, because passing it would look like a clean run", dir, primary.Writer, secondary.Writer)
 	}
-	if cap.Reference.File == mainLogName {
-		cap.Other = secondary
+	if capture.Reference.File == mainLogName {
+		capture.Other = secondary
 	} else {
-		cap.Other = primary
+		capture.Other = primary
 	}
 	// Ours is the side metadata.json calls ours, so the harness reproduces the
 	// configuration our binary actually ran with. A capture where neither side
 	// is identified as ours leaves it on the non-reference side, and says so.
 	switch {
-	case cap.Other.Writer == WriterOurs:
-		cap.Ours = cap.Other
-	case cap.Reference.Writer == WriterOurs:
-		cap.Ours = cap.Reference
+	case capture.Other.Writer == WriterOurs:
+		capture.Ours = capture.Other
+	case capture.Reference.Writer == WriterOurs:
+		capture.Ours = capture.Reference
 	default:
-		cap.Ours = cap.Other
-		cap.note("no side of %s is identified as ours (primary.writer=%q secondary.writer=%q): the replay used the %s command line, which metadata.json does not vouch for",
-			dir, primary.Writer, secondary.Writer, cap.Ours.File)
+		capture.Ours = capture.Other
+		capture.note("no side of %s is identified as ours (primary.writer=%q secondary.writer=%q): the replay used the %s command line, which metadata.json does not vouch for",
+			dir, primary.Writer, secondary.Writer, capture.Ours.File)
 	}
-	if err := checkSidecars(dir, cap); err != nil {
+	if err := checkSidecars(dir, capture); err != nil {
 		return nil, err
 	}
 	if meta.Warning != "" {
-		cap.note("metadata.json carries a warning from the run: %s", meta.Warning)
+		capture.note("metadata.json carries a warning from the run: %s", meta.Warning)
 	}
 
-	ports := serverPortsFromArgs(cap.Reference.Args)
+	ports := serverPortsFromArgs(capture.Reference.Args)
 	if len(ports) == 0 {
-		return nil, fmt.Errorf("%s records no listen port for the %s side (%v): without them the direction of every row is unknown, so the capture cannot be read", metadataName, cap.Reference.File, cap.Reference.Args)
+		return nil, fmt.Errorf("%s records no listen port for the %s side (%v): without them the direction of every row is unknown, so the capture cannot be read", metadataName, capture.Reference.File, capture.Reference.Args)
 	}
 
-	conns, notes, err := loadLog(filepath.Join(dir, cap.Reference.File), ports)
+	conns, notes, err := loadLog(filepath.Join(dir, capture.Reference.File), ports)
 	if err != nil {
 		return nil, err
 	}
-	cap.Notes = append(cap.Notes, notes...)
+	capture.Notes = append(capture.Notes, notes...)
 
-	cap.Conns = make([]*Conn, 0, len(conns))
+	capture.Conns = make([]*Conn, 0, len(conns))
 	for _, c := range conns {
-		cap.Conns = append(cap.Conns, c)
+		capture.Conns = append(capture.Conns, c)
 	}
-	sort.Slice(cap.Conns, func(i, j int) bool { return cap.Conns[i].ClientPort < cap.Conns[j].ClientPort })
+	sort.Slice(capture.Conns, func(i, j int) bool { return capture.Conns[i].ClientPort < capture.Conns[j].ClientPort })
 
 	// The other side's log is only cross-checked (informative): the client sent
 	// the same bytes to both binaries, and if they disagree the capture itself
@@ -417,19 +417,19 @@ func Load(dir string) (*Capture, error) {
 	// connections: it used to run before, and with the list still empty it stored
 	// nothing at all, so the input-agreement finding and the tick-cadence rule
 	// had no second series to read and neither had ever run.
-	otherPorts := serverPortsFromArgs(cap.Other.Args)
+	otherPorts := serverPortsFromArgs(capture.Other.Args)
 	if len(otherPorts) > 0 {
-		other, otherNotes, err := loadLog(filepath.Join(dir, cap.Other.File), otherPorts)
+		other, otherNotes, err := loadLog(filepath.Join(dir, capture.Other.File), otherPorts)
 		if err != nil {
-			cap.note("the other side (%s) could not be read, so its traffic is not cross-checked: %v", cap.Other.File, err)
+			capture.note("the other side (%s) could not be read, so its traffic is not cross-checked: %v", capture.Other.File, err)
 		} else {
-			cap.Notes = append(cap.Notes, otherNotes...)
-			cap.crossCheck(other)
+			capture.Notes = append(capture.Notes, otherNotes...)
+			capture.crossCheck(other)
 		}
 	} else {
-		cap.note("the other side (%s) records no listen port, so its traffic is not cross-checked", cap.Other.File)
+		capture.note("the other side (%s) records no listen port, so its traffic is not cross-checked", capture.Other.File)
 	}
-	return cap, nil
+	return capture, nil
 }
 
 // checkSidecars cross-checks main.meta.json and secondary.meta.json against
@@ -438,13 +438,13 @@ func Load(dir string) (*Capture, error) {
 // about which side is which, and every conclusion drawn from it would be a coin
 // toss: that is the exact mechanism behind the three wrong hypotheses about the
 // StartObserve byte, so it is refused instead of resolved by preference.
-func checkSidecars(dir string, cap *Capture) error {
+func checkSidecars(dir string, capture *Capture) error {
 	for _, s := range []struct {
 		log    string
 		writer string
 	}{
-		{mainLogName, cap.Meta.Primary.Writer},
-		{secondaryLogName, cap.Meta.Secondary.Writer},
+		{mainLogName, capture.Meta.Primary.Writer},
+		{secondaryLogName, capture.Meta.Secondary.Writer},
 	} {
 		raw, err := os.ReadFile(filepath.Join(dir, strings.TrimSuffix(s.log, filepath.Ext(s.log))+".meta.json"))
 		if err != nil {
@@ -1406,24 +1406,24 @@ func Run(t testing.TB, dir string) {
 // caller can inspect the verdict.
 func Check(dir string, opts Options) (*Report, error) {
 	opts.withDefaults()
-	cap, err := Load(dir)
+	capture, err := Load(dir)
 	if err != nil {
 		return nil, err
 	}
 	rep := &Report{
-		Capture:         filepath.Base(cap.Dir),
-		Commit:          cap.Meta.Commit,
-		Dirty:           cap.Meta.Dirty,
-		Reference:       cap.Reference.File,
-		ReferenceWriter: cap.Reference.Writer,
-		OtherSide:       fmt.Sprintf("%s writer=%s", cap.Other.File, cap.Other.Writer),
-		OtherFile:       cap.Other.File,
-		OtherWriter:     cap.Other.Writer,
-		CommandLine:     cap.Args(),
-		TruthCommand:    cap.Reference.Args,
+		Capture:         filepath.Base(capture.Dir),
+		Commit:          capture.Meta.Commit,
+		Dirty:           capture.Meta.Dirty,
+		Reference:       capture.Reference.File,
+		ReferenceWriter: capture.Reference.Writer,
+		OtherSide:       fmt.Sprintf("%s writer=%s", capture.Other.File, capture.Other.Writer),
+		OtherFile:       capture.Other.File,
+		OtherWriter:     capture.Other.Writer,
+		CommandLine:     capture.Args(),
+		TruthCommand:    capture.Reference.Args,
 		Masked:          maskedFields,
-		Notes:           cap.Notes,
-		Trim:            cap.Meta.Trim,
+		Notes:           capture.Notes,
+		Trim:            capture.Meta.Trim,
 	}
 	if rep.Commit == "" {
 		rep.Commit = "unknown"
@@ -1436,15 +1436,15 @@ func Check(dir string, opts Options) (*Report, error) {
 	// actually used (cap.Args()) with the original's, not the "ours" side's line:
 	// when no side is identified as ours, the replay uses the other side's line
 	// and comparing a different one would report a difference nobody ran.
-	rep.ConfigDiff = diffArgs(cap.Args(), cap.Reference.Args)
+	rep.ConfigDiff = diffArgs(capture.Args(), capture.Reference.Args)
 
-	cfg, dropped, err := ConfigFromArgs(cap.Args())
+	cfg, dropped, err := ConfigFromArgs(capture.Args())
 	if err != nil {
 		return nil, err
 	}
 	rep.DroppedFlags = dropped
 
-	ours, err := replay(cap, cfg, opts)
+	ours, err := replay(capture, cfg, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -1453,19 +1453,19 @@ func Check(dir string, opts Options) (*Report, error) {
 	// moments come from the capture's origin, ours from the instant the replay
 	// scheduled that same origin to, so "the same elapsed time" means the same
 	// moment of the same match on both sides.
-	rep.origin = cap.origin()
+	rep.origin = capture.origin()
 	rep.window = ours.Window()
 	rep.started = ours.Started
 	if len(dropped) == 0 {
 		rep.Running = append(rep.Running, Deviation{
 			Field:    "command line",
-			Recorded: strings.Join(cap.Args(), " "),
-			Running:  strings.Join(cap.Args(), " "),
+			Recorded: strings.Join(capture.Args(), " "),
+			Running:  strings.Join(capture.Args(), " "),
 			Why:      "reproduced exactly: every flag the recorded command line sets is the flag the server ran with",
 		})
 	}
 
-	compare(rep, cap, ours.Conns)
+	compare(rep, capture, ours.Conns)
 	return rep, nil
 }
 

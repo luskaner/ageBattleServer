@@ -54,24 +54,24 @@ const bothBinariesCapture = "testdata/2026-09-28_205830_314309565d6e"
 //     cadence: one ack per 125 ms tick, on both, with no second of drift over a
 //     minute.
 func TestTheCapturedRunDidNotTickFasterThanTheOriginal(t *testing.T) {
-	cap, err := Load(bothBinariesCapture)
+	capture, err := Load(bothBinariesCapture)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cap.Other.Writer != WriterOurs {
-		t.Fatalf("this capture has to hold the run of our own binary to answer the question, and the other side says writer=%q", cap.Other.Writer)
+	if capture.Other.Writer != WriterOurs {
+		t.Fatalf("this capture has to hold the run of our own binary to answer the question, and the other side says writer=%q", capture.Other.Writer)
 	}
-	conn := acksConn(t, cap)
+	conn := acksConn(t, capture)
 	if conn == nil {
 		t.Fatal("the player connection was not read")
 	}
 
-	theirs := acksPerSecond(cap, conn, conn.Down)
-	ours := acksPerSecond(cap, conn, conn.otherDown)
+	theirs := acksPerSecond(capture, conn.Down)
+	ours := acksPerSecond(capture, conn.otherDown)
 	if len(theirs) == 0 || len(ours) == 0 {
 		t.Fatalf("no acks on either side: truth %d seconds, ours %d", len(theirs), len(ours))
 	}
-	first := firstAckSecond(conn.Down, cap.origin())
+	first := firstAckSecond(conn.Down, capture.origin())
 	if first != 26 {
 		t.Fatalf("the first ack of the match is in second %d of this capture, and the whole question is about that second", first)
 	}
@@ -112,11 +112,11 @@ func TestTheCapturedRunDidNotTickFasterThanTheOriginal(t *testing.T) {
 // If this test ever fails, the phase argument in cadence.go has lost its premise
 // and the conclusion has to be re-derived rather than quoted.
 func TestTheReplayFeedsEveryMessageAtItsWholeSecondStamp(t *testing.T) {
-	cap, err := Load(bothBinariesCapture)
+	capture, err := Load(bothBinariesCapture)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	sched, span, speed := timeline(cap.origin(), cap.Conns, Options{ReplaySpeed: 1})
+	sched, span, speed := timeline(capture.origin(), capture.Conns, Options{ReplaySpeed: 1})
 	if speed != 1 {
 		t.Fatalf("a replay with no wall-clock ceiling runs at x%v, and this test is about real time", speed)
 	}
@@ -247,21 +247,6 @@ func TestCadenceConclusionOnlyClaimsWhatTheNumbersShow(t *testing.T) {
 	})
 }
 
-// steady is perSecond acks a second for seconds seconds in a row, which is what a
-// tick at 125 ms looks like from outside.
-func steady(firstSecond int, perSecond, seconds int) []Elapsed {
-	var out []Elapsed
-	for s := 0; s < seconds; s++ {
-		for i := range perSecond {
-			out = append(out, Elapsed{
-				D:     time.Duration(firstSecond+s)*time.Second + time.Duration(i)*125*time.Millisecond,
-				Valid: true,
-			})
-		}
-	}
-	return out
-}
-
 // TestCadenceNamesTheRecordedRunAndNotOnlyTheOriginal is the rule itself: a
 // capture whose recorded sides disagree has to produce a finding that quotes all
 // three series and concludes from the third.
@@ -273,7 +258,7 @@ func TestCadenceNamesTheRecordedRunAndNotOnlyTheOriginal(t *testing.T) {
 	base := time.Now().Truncate(time.Hour)
 	axis := func(start time.Duration, perSecond, seconds int) []*Msg {
 		var out []*Msg
-		for s := 0; s < seconds; s++ {
+		for s := range seconds {
 			for i := range perSecond {
 				out = append(out, &Msg{
 					Type: tickAck,
@@ -347,10 +332,10 @@ func TestCadenceNamesTheRecordedRunAndNotOnlyTheOriginal(t *testing.T) {
 
 // acksConn is the connection that carries the tick acks: the one with the most of
 // them, which on a capture with an observer is the player's.
-func acksConn(t *testing.T, cap *Capture) *Conn {
+func acksConn(t *testing.T, capture *Capture) *Conn {
 	t.Helper()
 	var best *Conn
-	for _, c := range cap.Conns {
+	for _, c := range capture.Conns {
 		n := len(filtered(c.Down, tickAck))
 		if best == nil || n > len(filtered(best.Down, tickAck)) {
 			best = c
@@ -364,9 +349,9 @@ func acksConn(t *testing.T, cap *Capture) *Conn {
 
 // acksPerSecond buckets one side's tick acks by whole second on the capture's own
 // clock, which is the only clock both recorded sides can be read at.
-func acksPerSecond(cap *Capture, c *Conn, msgs []*Msg) map[int]int {
+func acksPerSecond(capture *Capture, msgs []*Msg) map[int]int {
 	out := map[int]int{}
-	origin := cap.origin()
+	origin := capture.origin()
 	for _, m := range filtered(msgs, tickAck) {
 		e := elapsedOf(m, origin)
 		if !e.Valid {

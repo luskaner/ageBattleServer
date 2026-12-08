@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 )
 
 type Bucket struct {
@@ -38,7 +39,7 @@ type Report struct {
 	PID               int      `json:"pid"`
 	CommittedTotal    uint64   `json:"committed_total_bytes"`
 	ReservedTotal     uint64   `json:"reserved_total_bytes"`
-CommitChargeBytes uint64   `json:"commit_charge_bytes"`
+	CommitChargeBytes uint64   `json:"commit_charge_bytes"`
 	CommitChargeKnown bool     `json:"commit_charge_known"`
 	PageSize          uint64   `json:"page_size"`
 	Buckets           []Bucket `json:"buckets"`
@@ -156,38 +157,39 @@ func (r *Report) finish() {
 const mib = 1024.0 * 1024.0
 
 func (r *Report) render() string {
-	out := fmt.Sprintf("pid %d   committed %.2f MB   reserved-only %.2f MB   page %d\n",
-		r.PID, float64(r.CommittedTotal)/mib, float64(r.ReservedTotal)/mib, r.PageSize)
+	var out strings.Builder
+	out.WriteString(fmt.Sprintf("pid %d   committed %.2f MB   reserved-only %.2f MB   page %d\n",
+		r.PID, float64(r.CommittedTotal)/mib, float64(r.ReservedTotal)/mib, r.PageSize))
 
-if r.CommitChargeKnown {
-		out += fmt.Sprintf("  commit charge (PagefileUsage)      %.2f MB   -- the figure benchpeer reports\n",
-			float64(r.CommitChargeBytes)/mib)
+	if r.CommitChargeKnown {
+		out.WriteString(fmt.Sprintf("  commit charge (PagefileUsage)      %.2f MB   -- the figure benchpeer reports\n",
+			float64(r.CommitChargeBytes)/mib))
 		diff := int64(r.CommittedTotal) - int64(r.CommitChargeBytes)
-		out += fmt.Sprintf("  committed - commit charge          = %+.2f MB   (image and DLL pages are not private)\n",
-			float64(diff)/mib)
+		out.WriteString(fmt.Sprintf("  committed - commit charge          = %+.2f MB   (image and DLL pages are not private)\n",
+			float64(diff)/mib))
 	} else {
-		out += "  commit charge UNAVAILABLE -- reported as absent, never as 0\n"
+		out.WriteString("  commit charge UNAVAILABLE -- reported as absent, never as 0\n")
 	}
 
-	out += "\n  TYPE          PROT          COMMITTED   RESERVED-ONLY  REGIONS\n"
+	out.WriteString("\n  TYPE          PROT          COMMITTED   RESERVED-ONLY  REGIONS\n")
 	for _, b := range r.Buckets {
 		if b.Committed == 0 && b.Reserved == 0 {
 			continue
 		}
-		out += fmt.Sprintf("  %-12s %-12s %8.2f MB %8.2f MB %8d\n",
-			b.Type, b.Protect, float64(b.Committed)/mib, float64(b.Reserved)/mib, b.Regions)
+		out.WriteString(fmt.Sprintf("  %-12s %-12s %8.2f MB %8.2f MB %8d\n",
+			b.Type, b.Protect, float64(b.Committed)/mib, float64(b.Reserved)/mib, b.Regions))
 	}
 	if r.Note != "" {
-		out += "\n  NOTE: " + r.Note + "\n"
+		out.WriteString("\n  NOTE: " + r.Note + "\n")
 	}
-	return out
+	return out.String()
 }
 
 func main() {
 	pid := flag.Int("pid", 0, "process id to walk; 0 means this process")
 	asJSON := flag.Bool("json", false, "emit JSON instead of a table")
 	flag.Usage = func() {
-		fmt.Fprintf(os.Stderr, "usage: vadbreak [-pid N] [-json]\n\n")
+		_, _ = fmt.Fprintf(os.Stderr, "usage: vadbreak [-pid N] [-json]\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -199,7 +201,7 @@ func main() {
 
 	rep, err := walk(target)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "vadbreak: UNAVAILABLE: %v\n", err)
+		_, _ = fmt.Fprintf(os.Stderr, "vadbreak: UNAVAILABLE: %v\n", err)
 		os.Exit(2)
 	}
 
@@ -207,12 +209,10 @@ func main() {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(rep); err != nil {
-			fmt.Fprintf(os.Stderr, "vadbreak: %v\n", err)
+			_, _ = fmt.Fprintf(os.Stderr, "vadbreak: %v\n", err)
 			os.Exit(1)
 		}
 		return
 	}
 	fmt.Print(rep.render())
 }
-
-

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -426,12 +427,7 @@ func settleFor(cfg *server.Config, opts Options, hasObserver bool) time.Duration
 // captureHasObserver reports whether any connection of the capture asked to
 // observe, which is what makes the observer step's period part of the settle.
 func captureHasObserver(cap *Capture) bool {
-	for _, c := range cap.Conns {
-		if requestedObservation(c) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(cap.Conns, requestedObservation)
 }
 
 // simPeriod is the simulation period as a duration: -simulationperiod, or the original's
@@ -448,7 +444,7 @@ func simPeriod(cfg *server.Config) time.Duration {
 // the stride. One tick on top is the write's own tick; see
 // settleFor.
 func observerStepPeriod(cfg *server.Config) time.Duration {
-	return time.Duration(server.ObserverUpdateIntervalTicks(cfg)+2)
+	return time.Duration(server.ObserverUpdateIntervalTicks(cfg) + 2)
 }
 
 // settleStepDeviation is the deviation that explains a settle set by the observer
@@ -557,10 +553,7 @@ func timeline(origin time.Time, conns []*Conn, opts Options) (map[int][]schedule
 			}
 		}
 	}
-	total := last.Sub(first)
-	if total < 0 {
-		total = 0
-	}
+	total := max(last.Sub(first), 0)
 
 	speed := opts.ReplaySpeed
 	// Only compress when a wall-clock ceiling was asked for. With none, a capture
@@ -873,8 +866,8 @@ func wsHandshake(conn net.Conn, port uint) (leftover, request, response []byte, 
 }
 
 func firstLine(b []byte) string {
-	if i := bytes.IndexByte(b, '\n'); i >= 0 {
-		return string(b[:i])
+	if before, _, ok := bytes.Cut(b, []byte{'\n'}); ok {
+		return string(before)
 	}
 	return string(b)
 }

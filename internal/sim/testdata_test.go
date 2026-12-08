@@ -17,6 +17,7 @@ package sim_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -34,15 +35,15 @@ func TestEveryCommittedCaptureIsActuallyRead(t *testing.T) {
 	}
 	for _, name := range captures {
 		t.Run(name, func(t *testing.T) {
-			cap, err := sim.Load(filepath.Join("testdata", name))
+			capture, err := sim.Load(filepath.Join("testdata", name))
 			if err != nil {
 				t.Fatalf("a committed capture the reader cannot read: %v", err)
 			}
-			if len(cap.Conns) == 0 {
+			if len(capture.Conns) == 0 {
 				t.Fatalf("the capture produced no connection: nothing would be compared")
 			}
 			truthMessages := 0
-			for _, conn := range cap.Conns {
+			for _, conn := range capture.Conns {
 				if conn.Transport != sim.FramingWS && conn.Transport != sim.FramingRLink {
 					t.Errorf("connection %d: transport %q, which is neither of the two the proxy writes", conn.ClientPort, conn.Transport)
 				}
@@ -63,7 +64,7 @@ func TestEveryCommittedCaptureIsActuallyRead(t *testing.T) {
 			if truthMessages == 0 {
 				t.Errorf("the original said nothing in the whole capture")
 			}
-			t.Logf("truth=%s conns=%d original messages=%d", cap.Reference.File, len(cap.Conns), truthMessages)
+			t.Logf("truth=%s conns=%d original messages=%d", capture.Reference.File, len(capture.Conns), truthMessages)
 		})
 	}
 }
@@ -76,11 +77,11 @@ func TestEveryCommittedCaptureIsActuallyRead(t *testing.T) {
 func TestBothTransportsAreCoveredByACommittedCapture(t *testing.T) {
 	seen := map[string]string{}
 	for _, name := range committedCaptures(t) {
-		cap, err := sim.Load(filepath.Join("testdata", name))
+		capture, err := sim.Load(filepath.Join("testdata", name))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		for _, conn := range cap.Conns {
+		for _, conn := range capture.Conns {
 			if conn.Transport == "" {
 				continue
 			}
@@ -113,16 +114,16 @@ func TestTheBsPortCaptureCarriesTheInnerProtocolTypes(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(name, "metadata.json")); err != nil {
 		t.Skipf("the bsPort capture is not in this tree: %v", err)
 	}
-	cap, err := sim.Load(name)
+	capture, err := sim.Load(name)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(cap.Conns) != 2 {
-		t.Fatalf("this capture has two client connections, it has %d", len(cap.Conns))
+	if len(capture.Conns) != 2 {
+		t.Fatalf("this capture has two client connections, it has %d", len(capture.Conns))
 	}
 	total := map[byte]int{}
 	connects := 0
-	for _, conn := range cap.Conns {
+	for _, conn := range capture.Conns {
 		if conn.Transport != sim.FramingRLink {
 			t.Errorf("connection %d: transport %q, and the game went over the bsPort", conn.ClientPort, conn.Transport)
 		}
@@ -186,7 +187,7 @@ func renderTypes(total map[byte]int) string {
 	for k := range total {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	slices.Sort(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		parts = append(parts, "0x"+strings.ToUpper(hexByte(k))+" x"+itoa(total[k]))

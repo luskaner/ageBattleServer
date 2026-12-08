@@ -107,7 +107,14 @@ type Roles struct {
 // without a record of who was who.
 func WriteRoles(dir string, exe1, exe2, mainLog, secondaryLog string) (Roles, error) {
 	i1, err1 := IdentifyExe(exe1)
+	if err1 != nil {
+		// The value still carries the path and the reason; the identity is not known.
+		i1.Identity = Unknown
+	}
 	i2, err2 := IdentifyExe(exe2)
+	if err2 != nil {
+		i2.Identity = Unknown
+	}
 	roles := Roles{
 		Capture:   filepath.Base(dir),
 		WrittenAt: time.Now(),

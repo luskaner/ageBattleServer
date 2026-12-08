@@ -112,18 +112,18 @@ const (
 // The charged figure is the original's unit and is exact. The real figure carries
 // Go's pooling and size classes, so it is only ever used against a bound that
 // says which of those is in play.
-func queueFootprint(a *AckState) (charged, real int) {
+func queueFootprint(a *AckState) (charged, realBytes int) {
 	for _, q := range a.queued {
 		if q == nil {
 			continue
 		}
 		for _, sub := range q.subs[q.head:] {
 			charged += chunkCharge(sub.b)
-			real += cap(sub.b)
+			realBytes += cap(sub.b)
 		}
-		real += cap(q.subs) * 8 // one pointer per queued sub, plus growth slack
+		realBytes += cap(q.subs) * 8 // one pointer per queued sub, plus growth slack
 	}
-	return charged, real
+	return charged, realBytes
 }
 
 // slotBytes reports one slot's accounting: how many subs it is holding and how
@@ -327,7 +327,7 @@ func TestSaturatedPeerQueuesScaleWithThePeerCount(t *testing.T) {
 		t.Errorf("%d saturated peers charged %d bytes against the %d the per-peer caps imply", queueSatPeers,
 			sat.charged, ceiling)
 	}
-	if got := float64(sat.real) / queueSatPeers; got > queueSatMaxRealPerPeer {
+	if got := float64(sat.realBytes) / queueSatPeers; got > queueSatMaxRealPerPeer {
 		t.Errorf("a saturated peer holds %.0f real bytes, over the %d the bound allows (%d subs x %d, plus slack)",
 			got, queueSatMaxRealPerPeer, maxAckQueueEntries, queueSatRealPerSub)
 	}
@@ -431,7 +431,7 @@ type queueSatReading struct {
 	heap           uint64
 	entries        int
 	charged        int
-	real           int
+	realBytes      int
 	entriesPerPeer int
 	chargedPerPeer int
 	realPerPeer    int
@@ -446,7 +446,7 @@ func queueSatHeapMin(t *testing.T, saturate bool) queueSatReading {
 	t.Helper()
 	best := queueSatReading{heap: ^uint64(0)}
 	for range queueSatHeapPasses {
-		got := queueSatHeap(t, saturate)
+		got := queueSatHeap(saturate)
 		if got.heap < best.heap {
 			best = got
 		}
@@ -458,7 +458,7 @@ func queueSatHeapMin(t *testing.T, saturate bool) queueSatReading {
 // session still reachable. With saturate false it is the control: the same
 // session, the same peers, and not one upload, so the difference between the two
 // is the queues and nothing else.
-func queueSatHeap(t testing.TB, saturate bool) queueSatReading {
+func queueSatHeap(saturate bool) queueSatReading {
 	s := NewSession(1)
 	s.pageSize = peerSweepPageSize
 	s.maxPagesPerMatch = peerSweepMaxPagesToStore
@@ -473,14 +473,14 @@ func queueSatHeap(t testing.TB, saturate bool) queueSatReading {
 			}
 		}
 	}
-	charged, real := queueFootprint(&s.Ack)
+	charged, realBytes := queueFootprint(&s.Ack)
 	r := queueSatReading{
 		entries:        queuedSubs(&s.Ack),
 		charged:        charged,
-		real:           real,
+		realBytes:      realBytes,
 		entriesPerPeer: queuedSubs(&s.Ack) / queueSatPeers,
 		chargedPerPeer: charged / queueSatPeers,
-		realPerPeer:    real / queueSatPeers,
+		realPerPeer:    realBytes / queueSatPeers,
 	}
 	r.heap = liveHeapAfterGC()
 	runtime.KeepAlive(s)

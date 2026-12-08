@@ -287,6 +287,8 @@ func TestAckDrainByteLimitAtTheBoundary(t *testing.T) {
 	// Base size 6, then 3 header bytes per chunk: 6 + (3+60000) + (3+b).
 	const first = 60000
 	const fits = ackMaxSize - 1 - 6 - (3 + first) - 3 // the size lands on 0xF7FE
+	// The number is a constant: this is a compile-time assertion about it.
+	//noinspection GoBoolExpressions
 	if fits != 3474 {
 		t.Fatalf("fits = %d: the arithmetic of this test changed", fits)
 	}
@@ -347,6 +349,8 @@ func TestAckChecksumBlockByteLimitAtTheBoundary(t *testing.T) {
 	entry := record(0x01020304, 0x05060708)
 	// 6 + (3+payload) + 0 pending + (3+8) for one entry.
 	const fits = ackMaxSize - 1 - 6 - 3 - 11
+	// The number is a constant: this is a compile-time assertion about it.
+	//noinspection GoBoolExpressions
 	if fits != 63466 {
 		t.Fatalf("fits = %d: the arithmetic of this test changed", fits)
 	}

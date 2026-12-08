@@ -28,17 +28,7 @@ import (
 // Bind, and the ownership assertion is what stops holding.
 
 func TestBindAssignsAndKeepsTheClientPort(t *testing.T) {
-	dir := t.TempDir()
-	cfg := Config{
-		ProxyHost:        "127.0.0.1",
-		ProxyPort:        0, // the OS assigns it, which is what no -bsPort means
-		MainLogPath:      filepath.Join(dir, MainLogName),
-		SecondaryLogPath: filepath.Join(dir, SecondaryLogName),
-	}
-	main := NewCSVLogger(cfg.MainLogPath)
-	defer func() { _ = main.Close() }()
-	secondary := NewCSVLogger(cfg.SecondaryLogPath)
-	defer func() { _ = secondary.Close() }()
+	cfg, main, secondary := newCaptureTestConfig(t)
 
 	s, err := NewTCPProxyServer(cfg, main, secondary)
 	if err != nil {
@@ -126,4 +116,23 @@ func TestClientPortIsTheConfiguredOneWhenThereIsOne(t *testing.T) {
 	}
 	t.Fatalf("Bind lost the port on all of %d attempts. Something on this machine is binding and releasing ephemeral "+
 		"ports as fast as they are handed out", releasedTCPPortCandidates)
+}
+
+// newCaptureTestConfig builds a proxy config that writes its logs into a temp
+// dir, with both loggers open and closed at the end of the test. ProxyPort 0 means
+// the OS assigns it, which is what no -bsPort means.
+func newCaptureTestConfig(t *testing.T) (Config, *CSVLogger, *CSVLogger) {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := Config{
+		ProxyHost:        "127.0.0.1",
+		ProxyPort:        0,
+		MainLogPath:      filepath.Join(dir, MainLogName),
+		SecondaryLogPath: filepath.Join(dir, SecondaryLogName),
+	}
+	main := NewCSVLogger(cfg.MainLogPath)
+	t.Cleanup(func() { _ = main.Close() })
+	secondary := NewCSVLogger(cfg.SecondaryLogPath)
+	t.Cleanup(func() { _ = secondary.Close() })
+	return cfg, main, secondary
 }

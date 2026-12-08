@@ -50,7 +50,7 @@ func (c *mockConn) PeerIdentifier() uint64 { return c.peerID }
 // msgVersion is the connection's u16 message version, which the
 // observer end-of-game marker reads. Zero is what a
 // connection that never sent a LobbyConnect has.
-func (c *mockConn) ClientMessageVersion() uint16      { return c.msgVersion }
+func (c *mockConn) ClientMessageVersion() uint16     { return c.msgVersion }
 func (c *mockConn) setClientMessageVersion(v uint16) { c.msgVersion = v }
 
 // countMsgs returns how many recorded messages have the given type.
@@ -411,7 +411,10 @@ func framesOfType(msgs []mockMsg, msgType byte) [][]byte {
 
 // errConn is a PeerConnection whose SendMessage always fails, standing in for a
 // stalled observer.
-type errConn struct{ peerID uint64; msgVersion uint16 }
+type errConn struct {
+	peerID     uint64
+	msgVersion uint16
+}
 
 func (c *errConn) SendMessage(_ byte, _ []byte) error { return errors.New("stalled") }
 func (c *errConn) Close() error                       { return nil }
@@ -641,7 +644,10 @@ func TestObserverNoEndOfGameDataMarkerWhilePlayersRemain(t *testing.T) {
 
 // discardConn is a PeerConnection that drops everything (no accumulation, no
 // allocation), used to measure Broadcast's own cost.
-type discardConn struct{ peerID uint64; msgVersion uint16 }
+type discardConn struct {
+	peerID     uint64
+	msgVersion uint16
+}
 
 func (c *discardConn) SendMessage(_ byte, _ []byte) error { return nil }
 func (c *discardConn) Close() error                       { return nil }
@@ -791,7 +797,9 @@ func TestSessionManagerFindSessionByPeer(t *testing.T) {
 	s := mgr.CreateSession()
 	conn := &mockConn{}
 	peer := NewPeer(1, conn)
-	mgr.AddPeer(s, peer)
+	if err := mgr.AddPeer(s, peer); err != nil {
+		t.Fatalf("AddPeer: %v", err)
+	}
 
 	found := mgr.FindSessionByPeer(conn)
 	if found == nil {
@@ -807,7 +815,9 @@ func TestSessionManagerHandleLeaveSimulation(t *testing.T) {
 	s := mgr.CreateSession()
 	conn := &mockConn{}
 	peer := NewPeer(1, conn)
-	mgr.AddPeer(s, peer)
+	if err := mgr.AddPeer(s, peer); err != nil {
+		t.Fatalf("AddPeer: %v", err)
+	}
 
 	mgr.HandleLeaveSimulation(conn)
 
@@ -924,7 +934,6 @@ func TestSessionSyncTimeoutHonoursOverride(t *testing.T) {
 	if len(got) != 1 || got[0] != 1 {
 		t.Fatalf("SyncTimedOutPeers = %v, want only [1] (the 1 s override)", got)
 	}
-
 
 	got = s.SyncTimedOutPeers(time.Now().Add(11 * time.Minute))
 	if len(got) != 2 {
@@ -1054,7 +1063,6 @@ func TestSessionPopAckTickDesyncNotice(t *testing.T) {
 	}
 }
 
-
 var benchPeerSink int
 
 // BenchmarkSessionPeerIteration measures iterating a session's peers the way
@@ -1168,8 +1176,10 @@ func TestTheLaggedObserverReportsATimeAheadOfNow(t *testing.T) {
 		lagPages    = lagSeconds * ticksPerSec // 240
 		matchFrames = 100
 	)
-	plainOffset := -(matchFrames / ticksPerSec)              // -12
-	laggedOffset := (lagPages - matchFrames) / ticksPerSec    // +17
+	plainOffset := -(matchFrames / ticksPerSec)            // -12
+	laggedOffset := (lagPages - matchFrames) / ticksPerSec // +17
+	// Both offsets are constants: this is a compile-time assertion about them.
+	//noinspection GoBoolExpressions
 	if plainOffset >= 0 || laggedOffset <= 0 {
 		t.Fatalf("the two arms must fall on opposite sides of now: plain=%d lagged=%d", plainOffset, laggedOffset)
 	}
@@ -1224,11 +1234,11 @@ func nowUnix() int64 { return time.Now().Unix() }
 // The three cases are the three branches of that one expression.
 func TestTheLaggedFlagIsTheHashComparison(t *testing.T) {
 	cases := []struct {
-		name           string
-		published      uint64
-		inRequest      uint64
-		wantLagged     bool
-		wantNotLagged  bool
+		name          string
+		published     uint64
+		inRequest     uint64
+		wantLagged    bool
+		wantNotLagged bool
 	}{
 		{name: "nothing published, nothing presented", published: 0, inRequest: 0, wantLagged: true},
 		{name: "nothing published, something presented", published: 0, inRequest: 0x1234, wantLagged: true},
@@ -1340,7 +1350,7 @@ func TestTheLaggedObserverStopsShortOfLive(t *testing.T) {
 	// And with no peers left the same happens (the other half of that condition).
 	s2, plain2, lagged2 := build()
 	for _, p := range s2.GetPeers() {
-		p.Close()
+		_ = p.Close()
 	}
 	s2.RemovePeer(1)
 	s2.updateObserversLocked()

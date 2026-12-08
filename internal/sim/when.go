@@ -46,10 +46,7 @@ func elapsedAt(t, zero time.Time) Elapsed {
 	if t.IsZero() || zero.IsZero() {
 		return Elapsed{}
 	}
-	d := t.Sub(zero)
-	if d < 0 {
-		d = 0
-	}
+	d := max(t.Sub(zero), 0)
 	return Elapsed{D: d, Valid: true}
 }
 
@@ -344,24 +341,24 @@ func (v TailVerdict) explain(w Window) string {
 	var b strings.Builder
 	switch {
 	case v.Extra > 0 && v.SettleOnly:
-		fmt.Fprintf(&b, "all %d message(s) we sent and it did not fall at or after the moment the settle window opened at t=%s, "+
+		_, _ = fmt.Fprintf(&b, "all %d message(s) we sent and it did not fall at or after the moment the settle window opened at t=%s, "+
 			"and none before it: the capture stops when the client disconnects and the harness keeps reading for the settle "+
 			"afterwards, so this MAY BE AN ARTIFACT of the harness reading on rather than of the tick cadence", v.Extra, w.Start)
 	case v.Extra > 0:
-		fmt.Fprintf(&b, "%d of the %d message(s) we sent and it did not were emitted BEFORE the settle window opened at t=%s "+
+		_, _ = fmt.Fprintf(&b, "%d of the %d message(s) we sent and it did not were emitted BEFORE the settle window opened at t=%s "+
 			"(our stream holds %d message(s) before that moment against the original's %d, which is exact because the "+
 			"original's stamps are whole seconds and the window opens on a second boundary), and %d of ours at or after it "+
 			"against %d of its: THE EXTRAS ARE INTERLEAVED THROUGH THE MATCH, not an artifact of the settle",
 			v.ExtrasBeforeWindow, v.Extra, w.Start, v.BeforeWindow, v.TheirsBefore, v.InWindow, v.TheirsAfter)
 	case v.Extra < 0:
-		fmt.Fprintf(&b, "we sent %d message(s) and the original %d, so we are %d short: our stream ends earlier than "+
+		_, _ = fmt.Fprintf(&b, "we sent %d message(s) and the original %d, so we are %d short: our stream ends earlier than "+
 			"the original's, which the settle window cannot explain (it makes us read longer, not shorter)",
 			v.Ours, v.Theirs, -v.Extra)
 	default:
 		b.WriteString("both streams carry the same number of messages")
 	}
 	if v.AxisWarn {
-		fmt.Fprintf(&b, ". CAREFUL: this run fed the input at x%.2f, so our moments and the original's are not on the same axis and this split measures the harness", w.Speed)
+		_, _ = fmt.Fprintf(&b, ". CAREFUL: this run fed the input at x%.2f, so our moments and the original's are not on the same axis and this split measures the harness", w.Speed)
 	}
 	return b.String()
 }

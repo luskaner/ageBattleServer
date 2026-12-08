@@ -439,8 +439,12 @@ func TestManagerHandleLeaveSimulationKeepsThePeer(t *testing.T) {
 	s := mgr.CreateSession()
 	conn1 := &mockConn{}
 	conn2 := &mockConn{}
-	mgr.AddPeer(s, NewPeer(1, conn1))
-	mgr.AddPeer(s, NewPeer(2, conn2))
+	if err := mgr.AddPeer(s, NewPeer(1, conn1)); err != nil {
+		t.Fatalf("AddPeer 1: %v", err)
+	}
+	if err := mgr.AddPeer(s, NewPeer(2, conn2)); err != nil {
+		t.Fatalf("AddPeer 2: %v", err)
+	}
 	// The frame store is what marks every peer as being in the started game
 	// and the LeaveSimulation only has a mark to clear
 	// because of it.
@@ -500,8 +504,12 @@ func BenchmarkManagerFindSessionByPeer(b *testing.B) {
 			var last *Session
 			for range sessions {
 				sess := mgr.CreateSession()
-				mgr.AddPeer(sess, NewPeer(1, &mockConn{}))
-				mgr.AddPeer(sess, NewPeer(2, &mockConn{}))
+				if err := mgr.AddPeer(sess, NewPeer(1, &mockConn{})); err != nil {
+					b.Fatalf("AddPeer 1: %v", err)
+				}
+				if err := mgr.AddPeer(sess, NewPeer(2, &mockConn{})); err != nil {
+					b.Fatalf("AddPeer 2: %v", err)
+				}
 				last = sess
 			}
 			conn := last.GetPeer(2).Conn

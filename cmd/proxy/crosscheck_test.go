@@ -88,7 +88,7 @@ func (s crosscheckShape) frameOf(msgType byte, body []byte, client bool) []byte 
 		n := len(payload)
 		return append([]byte{byte(n >> 8), byte(n)}, payload...)
 	}
-	var key [4]byte = [4]byte{0x12, 0x34, 0x56, 0x78}
+	key := [4]byte{0x12, 0x34, 0x56, 0x78}
 	var f []byte
 	if client {
 		f = append(f, 0x82, byte(len(payload))|0x80)
@@ -209,18 +209,18 @@ func TestProxyWriterAndSimReaderAgreeOnBothTransports(t *testing.T) {
 			writeProxyMetadata(t, dir)
 			writeCrosscheckCapture(t, dir, s)
 
-			cap, err := sim.Load(dir)
+			capture, err := sim.Load(dir)
 			if err != nil {
 				t.Fatalf("sim.Load could not read a capture written by the proxy's own logger: %v", err)
 			}
 			// The truth comes from metadata.json, not from the file name.
-			if cap.Reference.File != "main.log" || cap.Reference.Writer != sim.WriterOriginal {
-				t.Fatalf("the reference should be main.log from the original, it is %q from %q", cap.Reference.File, cap.Reference.Writer)
+			if capture.Reference.File != "main.log" || capture.Reference.Writer != sim.WriterOriginal {
+				t.Fatalf("the reference should be main.log from the original, it is %q from %q", capture.Reference.File, capture.Reference.Writer)
 			}
-			if len(cap.Conns) != 1 {
-				t.Fatalf("one client connection and no more, there are %d", len(cap.Conns))
+			if len(capture.Conns) != 1 {
+				t.Fatalf("one client connection and no more, there are %d", len(capture.Conns))
 			}
-			conn := cap.Conns[0]
+			conn := capture.Conns[0]
 			if conn.ClientPort != crosscheckClientPort {
 				t.Errorf("the address was resolved wrong: client %d, expected %d", conn.ClientPort, crosscheckClientPort)
 			}
@@ -332,9 +332,9 @@ func TestProxyReaderRejectsALogItCannotFrame(t *testing.T) {
 			for _, name := range []string{"main.log", "secondary.log"} {
 				rewriteColumn(t, filepath.Join(dir, name), 9, unframable)
 			}
-			cap, err := sim.Load(dir)
+			capture, err := sim.Load(dir)
 			if err == nil {
-				t.Fatalf("the reader swallowed %d connection(s) of a log that does not frame and returned a clean capture", len(cap.Conns))
+				t.Fatalf("the reader swallowed %d connection(s) of a log that does not frame and returned a clean capture", len(capture.Conns))
 			}
 			if !strings.Contains(err.Error(), "not one message could be framed") {
 				t.Fatalf("the error does not explain that the framing does not add up: %v", err)
@@ -361,12 +361,12 @@ func TestProxyReaderRejectsACorruptLog(t *testing.T) {
 		}
 	}
 
-	cap, err := sim.Load(dir)
+	capture, err := sim.Load(dir)
 	if err == nil {
 		// The one outcome that must not happen: a clean, empty capture. That would
 		// pass every test and produce a blank report, and the first sign of a
 		// format change would be a real capture coming out empty.
-		t.Fatalf("the reader swallowed a CSV with no payload and returned a clean capture: %+v", cap.Conns)
+		t.Fatalf("the reader swallowed a CSV with no payload and returned a clean capture: %+v", capture.Conns)
 	}
 	if !strings.Contains(err.Error(), "not one of them could be read") {
 		t.Fatalf("the error does not explain that the format does not add up: %v", err)

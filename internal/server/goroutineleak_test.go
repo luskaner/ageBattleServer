@@ -602,7 +602,9 @@ func TestObserverJoinLeaveReleasesEveryGoroutine(t *testing.T) {
 		// store: the observer path this file is here to watch.
 		stopped, stopTap, _ := dialLeakWS(t, wsPort)
 		observe(t, stopped, stopTap, leakSessionID, 1, true)
-		stopped.WriteMessage(gws.OpcodeBinary, wsMessage(protocol.MsgStopObserve, nil))
+		if err := stopped.WriteMessage(gws.OpcodeBinary, wsMessage(protocol.MsgStopObserve, nil)); err != nil {
+			t.Fatalf("WriteMessage StopObserve: %v", err)
+		}
 		waitObserverCount(t, live, 0)
 		closeLeakWS(stopped)
 

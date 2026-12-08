@@ -1,9 +1,9 @@
 package sim
 
 import (
+	"github.com/luskaner/ageBattleServer/internal/server"
 	"strings"
 	"testing"
-	"github.com/luskaner/ageBattleServer/internal/server"
 	"time"
 )
 
@@ -46,14 +46,11 @@ func TestTheSettleCoversTheObserverStep(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &server.Config{
-				SimulationPeriod:           tc.period,
-				ObserverUpdateIntervalMS:   tc.flagMS,
-				ObserverUpdateIntervalSet:  tc.flagSet,
+				SimulationPeriod:          tc.period,
+				ObserverUpdateIntervalMS:  tc.flagMS,
+				ObserverUpdateIntervalSet: tc.flagSet,
 			}
-			ticks := server.ObserverUpdateIntervalTicks(cfg)
-			if ticks < 1 {
-				ticks = 1
-			}
+			ticks := max(server.ObserverUpdateIntervalTicks(cfg), 1)
 			want := time.Duration(ticks+2) * simPeriod(cfg)
 			got := settleFor(cfg, Options{}, true)
 			if got < want {
@@ -124,7 +121,7 @@ func TestTheSettleSkipsTheObserverStepWithoutAnObserver(t *testing.T) {
 func TestSettleForTruthReachesTheLastWholeSecond(t *testing.T) {
 	origin := time.Date(2026, 9, 30, 20, 27, 20, 0, time.UTC)
 	last := origin.Add(47 * time.Second) // the truth's last stamp is a whole second
-	span := 47 * time.Second              // the input span is the same instant
+	span := 47 * time.Second             // the input span is the same instant
 
 	got, need, capped := settleForTruth(settleBase, span, last, origin)
 	if capped {
@@ -217,7 +214,7 @@ func TestSettleForTruthWithoutAClockChangesNothing(t *testing.T) {
 // because the recording stops when the last byte it saw was written.
 func TestLastTruthMomentSeesBothDirections(t *testing.T) {
 	base := time.Date(2026, 9, 30, 20, 27, 20, 0, time.UTC)
-	cap := &Capture{Conns: []*Conn{
+	capture := &Capture{Conns: []*Conn{
 		{
 			Up:   []*Msg{{Type: 0x15, At: base}},
 			Down: []*Msg{{Type: 0x0A, At: base.Add(47 * time.Second)}},
@@ -227,7 +224,7 @@ func TestLastTruthMomentSeesBothDirections(t *testing.T) {
 			Down: []*Msg{{Type: 0x14, At: base.Add(12 * time.Second)}},
 		},
 	}}
-	if got := cap.lastTruthMoment(); !got.Equal(base.Add(47 * time.Second)) {
+	if got := capture.lastTruthMoment(); !got.Equal(base.Add(47 * time.Second)) {
 		t.Fatalf("lastTruthMoment = %s, want %s", got, base.Add(47*time.Second))
 	}
 }

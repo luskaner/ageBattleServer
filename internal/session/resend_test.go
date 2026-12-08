@@ -95,9 +95,7 @@ func TestResendFramesRacesTheTick(t *testing.T) {
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for {
 			select {
 			case <-stop:
@@ -106,11 +104,9 @@ func TestResendFramesRacesTheTick(t *testing.T) {
 			}
 			s.PopAckTick()
 		}
-	}()
+	})
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for {
 			select {
 			case <-stop:
@@ -132,7 +128,7 @@ func TestResendFramesRacesTheTick(t *testing.T) {
 				}
 			}
 		}
-	}()
+	})
 
 	time.Sleep(200 * time.Millisecond)
 	close(stop)

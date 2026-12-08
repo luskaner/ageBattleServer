@@ -5,7 +5,6 @@ import (
 	"compress/zlib"
 	"io"
 	"strconv"
-	"strings"
 
 	"github.com/luskaner/ageBattleServer/internal/protocol"
 )
@@ -99,12 +98,4 @@ func PendingLists(msgs []*Msg) []string {
 		out = append(out, s+" x"+strconv.Itoa(p.counts[i]))
 	}
 	return out
-}
-
-// PendingListString renders one connection's reading in one line, for a log or an
-// error message. It says which side's stream it read, because "the pending list
-// is [1]" is not a statement without it.
-func PendingListString(ours, theirs []*Msg) string {
-	return "ours: " + strings.Join(PendingLists(ours), ", ") +
-		" | original: " + strings.Join(PendingLists(theirs), ", ")
 }

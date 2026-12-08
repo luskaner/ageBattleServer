@@ -34,8 +34,8 @@ func TestProfileRejectsNonPositiveIntervals(t *testing.T) {
 // peer inside a session, so two players must not share it.
 func TestPlayerSecretsAreDistinct(t *testing.T) {
 	seen := map[uint64]bool{}
-	for match := 0; match < 2; match++ {
-		for player := 0; player < 8; player++ {
+	for match := range 2 {
+		for player := range 8 {
 			s := playerSecret(match, player)
 			if seen[s] {
 				t.Fatalf("secret %#x is used twice", s)

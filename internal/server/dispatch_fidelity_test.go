@@ -567,12 +567,7 @@ func TestStartObserveLayoutFollowsTheTypeByte(t *testing.T) {
 // byte does not parse and has no effect.
 func TestEmptyMessagesWithTrailingBytesAreIgnored(t *testing.T) {
 	t.Run("ActivateObserver", func(t *testing.T) {
-		srv := observerTestServer(t)
-		client := &mockMsgClient{}
-		testSessionWithPeer(t, srv, client)
-		sess := srv.sessionManager.GetSession(session.SessionKey{SessionID: 1})
-		sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xFE, 0x00, 0x00})
-		sess.RecordFrame(protocol.MsgEndOfGameData, []byte{0xFE, 0x00, 0x00})
+		srv, client, _ := observerClientSession(t)
 		start := make([]byte, 24)
 		binary.LittleEndian.PutUint64(start[:8], 1)
 		srv.dispatchMessage(client, 0x1C, start)

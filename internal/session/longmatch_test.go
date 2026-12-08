@@ -1,7 +1,6 @@
 package session
 
 import (
-	"encoding/binary"
 	"math"
 	"runtime"
 	"testing"
@@ -262,20 +261,8 @@ func (d *longMatchDriver) tick(tick int) {
 // broadcasting a desync notice on every tick, and which is what lets this file
 // assert that the reconcile path ran and never disagreed.
 func (d *longMatchDriver) uploadAll(tick int) {
-	binary.LittleEndian.PutUint16(d.upload, uint16(len(d.upload)-2))
-	for off := 2; off < len(d.upload); off++ {
-		// A byte that moves every tick, so no two frames are ever the same bytes
-		// and nothing downstream can be sharing one buffer.
-		d.upload[off] = byte(tick)
-	}
-	for off := 0; off < len(d.checksum); off += 8 {
-		binary.LittleEndian.PutUint32(d.checksum[off:], uint32(tick*16))
-		binary.LittleEndian.PutUint32(d.checksum[off+4:], uint32(tick))
-	}
-	for i := range d.players {
-		d.s.QueueGameData(byte(i+1), d.upload)
-		d.s.QueueChecksumEntries(byte(i+1), d.checksum)
-	}
+	fillTickFixtures(d.upload, d.checksum, tick)
+	queueTickFixtures(d.s, len(d.players), d.upload, d.checksum)
 }
 
 // joinObservers is the observers arriving partway in: StartObserve and then the
