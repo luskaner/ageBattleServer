@@ -29,7 +29,7 @@ permissions:
   contents: read
 
 env:
-  GOTOOLCHAIN: go1.27.3
+  GOTOOLCHAIN: go1.27.5
 
 jobs:
   short:
@@ -42,7 +42,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: true
 
       - name: Build
@@ -78,7 +78,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: true
 
       - name: Full suite
